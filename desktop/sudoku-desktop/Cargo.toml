@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+rune = { workspace = true, features = ["native-file-dialog", "woff2"] }
 sudoku-core.workspace = true
 
 [lints]

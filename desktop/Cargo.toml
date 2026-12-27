@@ -7,6 +7,8 @@ edition = "2024"
 rust-version = "1.99"
 
 [workspace.dependencies]
+# Rune is pre-release, so it is pinned to one commit, never a branch.
+rune = { git = "https://github.com/anomalyco/rune", rev = "a0965e8561524d713f4d509bae93ca9874de1e9c" }
 sudoku-core = { path = "../crates/sudoku-core" }
 
 [workspace.lints.rust]
