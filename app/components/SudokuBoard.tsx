@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { peers } from '../../lib/sudoku';
 import './SudokuBoard.css';
 
@@ -52,6 +52,50 @@ export default function SudokuBoard({
     if (hold.current !== null) clearTimeout(hold.current);
     hold.current = null;
   }
+  function onKeyDown(
+    event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'preventDefault'>,
+  ) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (/^[1-9]$/.test(event.key)) {
+      event.preventDefault();
+      onEnter(Number(event.key), selected);
+    } else if (['Backspace', 'Delete', '0'].includes(event.key)) {
+      event.preventDefault();
+      onEnter(0, selected);
+    } else if (event.key.toLowerCase() === 'n' && !readOnly) {
+      onToggleNotes();
+    } else {
+      const row = Math.floor(selected / 9);
+      const column = selected % 9;
+      const destinations: Record<string, number> = {
+        ArrowUp: Math.max(0, row - 1) * 9 + column,
+        ArrowDown: Math.min(8, row + 1) * 9 + column,
+        ArrowLeft: row * 9 + Math.max(0, column - 1),
+        ArrowRight: row * 9 + Math.min(8, column + 1),
+      };
+      if (event.key in destinations) {
+        event.preventDefault();
+        const next = destinations[event.key];
+        onSelect(next);
+        boardElement.current?.querySelector<HTMLButtonElement>(`#cell-${next}`)?.focus();
+      }
+    }
+  }
+  // The selected square stays highlighted when focus is elsewhere, so typing must still
+  // reach it after using Undo or opening the page.
+  const onPageKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const { target } = event;
+    const game = boardElement.current?.closest('.play-surface');
+    const idle =
+      target === document.body || (target instanceof HTMLButtonElement && game?.contains(target));
+    if (!game || replay || !idle || boardElement.current?.contains(target as Node)) return;
+    onKeyDown(event);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onPageKeyDown(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
   // A pending gesture must not outlive the board state that made it editable.
   useLayoutEffect(() => cancelHold, [busy, readOnly, mode, clues]);
 
@@ -63,33 +107,7 @@ export default function SudokuBoard({
       role="group"
       aria-label="Sudoku board"
       aria-description={completed ? 'Completed board.' : undefined}
-      onKeyDown={(event) => {
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
-        if (/^[1-9]$/.test(event.key)) {
-          event.preventDefault();
-          onEnter(Number(event.key), selected);
-        } else if (['Backspace', 'Delete', '0'].includes(event.key)) {
-          event.preventDefault();
-          onEnter(0, selected);
-        } else if (event.key.toLowerCase() === 'n' && !readOnly) {
-          onToggleNotes();
-        } else {
-          const row = Math.floor(selected / 9);
-          const column = selected % 9;
-          const destinations: Record<string, number> = {
-            ArrowUp: Math.max(0, row - 1) * 9 + column,
-            ArrowDown: Math.min(8, row + 1) * 9 + column,
-            ArrowLeft: row * 9 + Math.max(0, column - 1),
-            ArrowRight: row * 9 + Math.min(8, column + 1),
-          };
-          if (event.key in destinations) {
-            event.preventDefault();
-            const next = destinations[event.key];
-            onSelect(next);
-            boardElement.current?.querySelector<HTMLButtonElement>(`#cell-${next}`)?.focus();
-          }
-        }
-      }}
+      onKeyDown={onKeyDown}
     >
       {board.map((value, index) => {
         const given = mode === 'play' && !!clues[index];

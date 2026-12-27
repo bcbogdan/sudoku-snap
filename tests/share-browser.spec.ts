@@ -43,7 +43,7 @@ test('shared links import, reopen without duplication, and removal requires conf
   await page.goto('/?p=invalid&n=Bad');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('invalid');
   await expect(
-    page.getByRole('main').getByRole('button', { name: 'Reload saved puzzles', exact: true }),
-  ).toBeEnabled();
+    page.getByRole('main').getByRole('link', { name: 'Go to My puzzles', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.kit-puzzle-card')).toHaveCount(0);
 });
