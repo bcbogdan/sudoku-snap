@@ -27,6 +27,8 @@ import { CommandQueue, type QueueStatus } from '@/lib/command-queue';
 import { useFocusTimer } from '@/lib/use-focus-timer';
 import { puzzleShareURL } from '@/lib/sharing';
 import { solveCached } from '@/lib/solver-client';
+import { difficultyLabel, type Difficulty } from '@/lib/difficulty';
+import { generatePuzzle } from '@/lib/generator-client';
 import {
   attemptsByPuzzle,
   attemptStatistics,
@@ -44,6 +46,7 @@ import {
   type Puzzle,
 } from '@/lib/attempts';
 import {
+  createGame,
   createPuzzle,
   importSharedPuzzle,
   removePuzzle,
@@ -115,7 +118,8 @@ export default function Sudoku() {
     setAttempt(value);
   }
   const mounted = useRef(true);
-  const photoController = useRef<AbortController | null>(null);
+  const createController = useRef<AbortController | null>(null);
+  const [createTask, setCreateTask] = useState<'add' | 'generate'>('add');
   useEffect(() => {
     mounted.current = true;
     const commands = new CommandQueue(setQueueStatus);
@@ -123,7 +127,7 @@ export default function Sudoku() {
     const stop = () => {
       mounted.current = false;
       queue.current?.dispose();
-      photoController.current?.abort();
+      createController.current?.abort();
     };
     const resume = (event: PageTransitionEvent) => {
       // A frozen page may have missed the final transaction's publication.
@@ -134,7 +138,7 @@ export default function Sudoku() {
     return () => {
       mounted.current = false;
       queue.current?.dispose();
-      photoController.current?.abort();
+      createController.current?.abort();
       window.removeEventListener('pagehide', stop);
       window.removeEventListener('pageshow', resume);
     };
@@ -328,6 +332,7 @@ export default function Sudoku() {
     setBusy(true);
     setMessage('');
     setActionFailed(false);
+    setCreateTask('add');
     try {
       await work();
     } catch (error) {
@@ -360,7 +365,7 @@ export default function Sudoku() {
   async function processPhoto(file: File, controller = new AbortController()) {
     if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.');
     if (file.size > 20 * 1024 * 1024) throw new Error('Please use an image smaller than 20 MB.');
-    photoController.current = controller;
+    createController.current = controller;
     const { signal } = controller;
     const { readSudoku } = await import('@/lib/localSudokuReader').catch((cause: unknown) => {
       throw new Error(
@@ -383,7 +388,7 @@ export default function Sudoku() {
   async function pasteImage() {
     await action(async () => {
       const controller = new AbortController();
-      photoController.current = controller;
+      createController.current = controller;
       if (!navigator.clipboard?.read)
         throw new Error('Use your device’s Paste command, or choose a photo to upload.');
       let items: ClipboardItems;
@@ -412,6 +417,18 @@ export default function Sudoku() {
   async function upload(file?: File) {
     if (!file) return;
     await action(() => processPhoto(file));
+  }
+  async function generate(difficulty: Difficulty) {
+    await action(async () => {
+      const controller = new AbortController();
+      createController.current = controller;
+      setCreateTask('generate');
+      const label = difficultyLabel(difficulty);
+      setMessage(`Making your puzzle. Level: ${label}…`);
+      const clues = await generatePuzzle(difficulty, controller.signal);
+      const game = await createGame(clues, label, controller.signal);
+      leave(attemptURL(game.puzzle.id, game.attempt.id));
+    });
   }
   async function begin() {
     if (!puzzle) return;
@@ -680,10 +697,18 @@ export default function Sudoku() {
           busy={busy}
           notice={message}
           failed={actionFailed}
+          task={createTask}
+          onGenerate={(difficulty) => void generate(difficulty)}
           onCancel={() => {
-            photoController.current?.abort();
+            // Already saved and opening; too late to cancel.
+            if (leaving.current) return;
+            createController.current?.abort();
             setActionFailed(false);
-            setMessage('Photo processing cancelled. Choose another photo or enter clues manually.');
+            setMessage(
+              createTask === 'generate'
+                ? 'Cancelled. No puzzle was saved.'
+                : 'Photo processing cancelled. Choose another photo or enter clues manually.',
+            );
           }}
           onUpload={(file) => void upload(file)}
           onPasteImage={() => void pasteImage()}

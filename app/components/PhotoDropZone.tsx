@@ -7,22 +7,30 @@ import './PhotoDropZone.css';
 
 export interface PhotoDropZoneProps {
   busy: boolean;
+  /** Unavailable for a reason other than reading a photo. */
+  disabled?: boolean;
   onUpload: (file: File) => void;
   invalid?: boolean;
 }
 
-export function PhotoDropZone({ busy, onUpload, invalid = false }: PhotoDropZoneProps) {
+export function PhotoDropZone({
+  busy,
+  disabled = false,
+  onUpload,
+  invalid = false,
+}: PhotoDropZoneProps) {
+  const locked = busy || disabled;
   const id = useId();
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
-  const activeDrag = dragging && !busy;
+  const activeDrag = dragging && !locked;
 
   useEffect(() => {
-    if (busy) {
+    if (locked) {
       dragDepth.current = 0;
       setDragging(false);
     }
-  }, [busy]);
+  }, [locked]);
 
   return (
     <div
@@ -32,13 +40,13 @@ export function PhotoDropZone({ busy, onUpload, invalid = false }: PhotoDropZone
       aria-busy={busy}
       onDragEnter={(event) => {
         event.preventDefault();
-        if (busy) return;
+        if (locked) return;
         dragDepth.current += 1;
         setDragging(true);
       }}
       onDragOver={(event) => {
         event.preventDefault();
-        event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+        event.dataTransfer.dropEffect = locked ? 'none' : 'copy';
       }}
       onDragLeave={(event) => {
         event.preventDefault();
@@ -50,7 +58,7 @@ export function PhotoDropZone({ busy, onUpload, invalid = false }: PhotoDropZone
         dragDepth.current = 0;
         setDragging(false);
         const file = event.dataTransfer.files[0];
-        if (file && !busy) onUpload(file);
+        if (file && !locked) onUpload(file);
       }}
     >
       <CornerFrame
@@ -62,13 +70,13 @@ export function PhotoDropZone({ busy, onUpload, invalid = false }: PhotoDropZone
             className="kit-photo-drop__input"
             type="file"
             accept="image/*"
-            disabled={busy}
+            disabled={locked}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-description`}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
-              if (file && !busy) onUpload(file);
+              if (file && !locked) onUpload(file);
             }}
           />
           <span className="kit-photo-drop__camera">

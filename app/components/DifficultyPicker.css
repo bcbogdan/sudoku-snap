@@ -1,0 +1,96 @@
+.kit-difficulty {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: var(--text-body);
+}
+
+.kit-difficulty legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-weight: 600;
+}
+
+.kit-difficulty__levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.kit-difficulty__level {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-min);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kit-difficulty__level input {
+  position: absolute;
+  /* Cover the border too, so the whole 44px pill is the target. */
+  inset: calc(-1 * var(--border-thin));
+  inline-size: calc(100% + 2 * var(--border-thin));
+  block-size: calc(100% + 2 * var(--border-thin));
+  margin: 0;
+  font: inherit;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.kit-difficulty__level:has(:checked) {
+  border-color: var(--color-button-primary-bg);
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.kit-difficulty__level:has(:focus-visible) {
+  outline: var(--border-frame) solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+
+.kit-difficulty:disabled .kit-difficulty__level {
+  cursor: default;
+}
+
+.kit-difficulty:disabled .kit-difficulty__level:not(:has(:checked)) {
+  background: var(--color-background);
+  color: var(--color-text-secondary);
+}
+
+.kit-difficulty__description {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+/* Selection is otherwise shown only by a fill, which forced colours remove. */
+@media (forced-colors: active) {
+  .kit-difficulty__level:has(:checked) {
+    border: var(--border-frame) solid Highlight;
+  }
+}
+
+@media (min-width: 480px) {
+  .kit-difficulty__levels {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kit-difficulty:not(:disabled) .kit-difficulty__level:hover {
+    border-color: var(--color-text-secondary);
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+  }
+}
