@@ -46,7 +46,10 @@ pixels on the longest side, so larger ones cost memory without improving the res
    digit to 28x28.
 4. `network` classifies it as 1 to 9 or "not a digit".
 5. `digits` marks doubtful cells and, if any are doubtful, checks whether the page reads
-   better on its side or upside down.
+   better on its side or upside down. Digits that clash are doubtful too, and a grid full of
+   clashes is some other table.
+6. `style` finds the print, which repeats its size, place, stroke and ink closely. Digits in
+   another ink are left out, and digits of another shape are kept. Both are marked uncertain.
 
 ## The network
 
@@ -60,6 +63,9 @@ lines, and `crates/digit-trainer` uses the same layers, so the two cannot drift 
 
 ## Limits
 
-- Printed digits only. Handwriting is not trained for and may be read as clues.
+- Printed digits only. Handwriting in the same ink colour, size and weight as the print, or
+  any handwriting in a gray photo that resembles the print, may be read as clues.
+- Digits of uneven height, as in old-style figures, are often marked uncertain although right.
+- A partly filled page marks every answer it left out, so the player has more to check.
 - The whole outer frame must be visible.
 - A clue printed very faintly may be reported as an empty cell without being marked uncertain.

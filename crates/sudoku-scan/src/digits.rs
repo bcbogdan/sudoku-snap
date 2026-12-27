@@ -122,21 +122,36 @@ fn classify(contents: &[Content], turn: usize) -> Vec<Classified> {
             Content::Unclear => Classified::blank(0.5),
             Content::Glyph(glyph) => {
                 let classes = NETWORK.classify(&turned(&glyph.patch, turn));
-                let (digit, confidence) = (0u8..)
-                    .zip(classes)
-                    .max_by(|a, b| a.1.total_cmp(&b.1))
-                    .unwrap_or_default();
+                let (digit, confidence) = likeliest(&classes, 0);
                 // Print showing through from the back of the page is much fainter. A digit
                 // that faint is suspicious, and so is strong ink that is not a digit.
                 let faint = glyph.contrast < 0.4 * contrast;
+                // A doubtful digit is easier to check than a clue that is not shown at all.
+                let reading = if digit == 0 && confidence < UNCERTAIN_BELOW && !faint {
+                    likeliest(&classes, 1)
+                } else {
+                    (digit, confidence)
+                };
                 Classified {
-                    reading: CellReading { digit, confidence },
+                    reading: CellReading {
+                        digit: reading.0,
+                        confidence: reading.1,
+                    },
                     uncertain: confidence < UNCERTAIN_BELOW || faint == (digit != 0),
                     likelihood: (1.0 - classes[0]).max(1e-4).ln() + confidence.ln(),
                 }
             }
         })
         .collect()
+}
+
+/// The likeliest class from `first` on, with its probability.
+fn likeliest(classes: &[f32], first: usize) -> (u8, f32) {
+    (0u8..)
+        .zip(classes.iter().copied())
+        .skip(first)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap_or_default()
 }
 
 impl Classified {
