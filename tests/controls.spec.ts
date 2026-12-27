@@ -74,3 +74,37 @@ test('entry toggle, persistent undo, unhighlighted notes and long-press dial', a
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await given.dispatchEvent('pointerup');
 });
+
+test('lifting a long press never activates the dial that opened beneath the finger', async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  const touch = await context.newCDPSession(page);
+  await page.goto(puzzleShareURL(baseURL!, clues, 'Touch dial'));
+  await page.getByRole('button', { name: 'Confirm clues & play' }).click();
+  await expect(page.getByRole('button', { name: 'Move history', exact: true })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Choose a number' });
+  const empty = clues.flatMap((value, index) => (value ? [] : [index]));
+  for (const index of empty) {
+    const cell = page.locator(`#cell-${index}`);
+    const box = (await cell.boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await expect(dialog).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Give a synthesized click time to arrive before checking it had no effect.
+    await page.waitForTimeout(60);
+    await expect(dialog, `cell ${index}`).toBeVisible();
+    await expect(cell).toHaveAttribute('data-value', '0');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap();
+    await expect(dialog).toHaveCount(0);
+  }
+  await context.close();
+});

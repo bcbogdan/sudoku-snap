@@ -13,6 +13,7 @@ export interface AttemptRowModel {
   readonly number: number;
   readonly startedLabel: string;
   readonly complete: boolean;
+  readonly damaged?: boolean;
   readonly moveCount: number;
   readonly durationLabel: string | null;
   readonly mistakes?: number | null;

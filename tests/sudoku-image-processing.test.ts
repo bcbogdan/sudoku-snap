@@ -7,7 +7,8 @@ import {
   detectGrid,
   extractDigit,
   extractDigitCell,
-  findGridCorners,
+  findQuadrilaterals,
+  orderCorners,
 } from '../lib/sudoku-image-processing';
 import manifest from './fixtures/ocr-evaluation/manifest.json';
 
@@ -40,7 +41,7 @@ test('grid contour geometry is independent of absolute paper brightness', async 
   const binary = CV.Mat.zeros(500, 500, CV.CV_8UC1);
   try {
     CV.rectangle(binary, new CV.Point(50, 50), new CV.Point(450, 450), new CV.Scalar(255), 3);
-    assert.equal(findGridCorners(CV, binary).length, 4);
+    assert.equal(findQuadrilaterals(CV, binary)[0].length, 4);
   } finally {
     binary.delete();
   }
@@ -83,6 +84,61 @@ test('detection retains low-light and white-on-dark grid contours and rejects un
     } finally {
       gray.delete();
     }
+  }
+});
+
+async function grayFixture(file: string, surround: number, brightness: number) {
+  const { data, info } = await sharp(file)
+    .extend({
+      top: surround,
+      bottom: surround,
+      left: surround,
+      right: surround,
+      background: { r: brightness, g: brightness, b: brightness },
+    })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const src = CV.matFromImageData({ data, width: info.width, height: info.height });
+  const gray = new CV.Mat();
+  CV.cvtColor(src, gray, CV.COLOR_RGBA2GRAY);
+  src.delete();
+  return gray;
+}
+
+test('a visible paper edge does not displace the grid printed inside it', async () => {
+  await ready;
+  const file = 'tests/fixtures/original.jpeg';
+  const plain = await grayFixture(file, 0, 0);
+  const expected = orderCorners(detectGrid(CV, plain))!;
+  plain.delete();
+  for (const brightness of [20, 110]) {
+    const gray = await grayFixture(file, 60, brightness);
+    try {
+      const corners = orderCorners(detectGrid(CV, gray));
+      assert.ok(corners, `surround ${brightness}`);
+      corners.forEach((corner, index) => {
+        const drift = Math.hypot(
+          corner.x - 60 - expected[index].x,
+          corner.y - 60 - expected[index].y,
+        );
+        assert.ok(drift < 12, `surround ${brightness}, corner ${index} moved ${drift}px`);
+      });
+    } finally {
+      gray.delete();
+    }
+  }
+});
+
+test('large rectangles without grid lines are not a Sudoku', async () => {
+  await ready;
+  const gray = new CV.Mat(600, 600, CV.CV_8UC1, new CV.Scalar(40));
+  try {
+    CV.rectangle(gray, new CV.Point(60, 60), new CV.Point(540, 540), new CV.Scalar(235), -1);
+    CV.rectangle(gray, new CV.Point(140, 140), new CV.Point(460, 460), new CV.Scalar(60), 4);
+    assert.deepEqual(detectGrid(CV, gray), []);
+  } finally {
+    gray.delete();
   }
 });
 

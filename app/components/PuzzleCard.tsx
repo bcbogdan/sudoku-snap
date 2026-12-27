@@ -42,6 +42,11 @@ export default function PuzzleCard({ item, preview = item.preview }: PuzzleCardP
             {item.attemptCount} {item.attemptCount === 1 ? 'attempt' : 'attempts'}
           </span>
         </p>
+        {item.damaged ? (
+          <p className="kit-puzzle-card__damaged">
+            <Icon name="alert" size={16} /> Latest attempt can’t be read
+          </p>
+        ) : null}
       </div>
     </a>
   );

@@ -78,6 +78,7 @@ export default function Sudoku() {
   const [puzzles, setPuzzles] = useState<Puzzle[]>([]),
     [attempts, setAttempts] = useState<AttemptSummary[]>([]);
   const [presentations, setPresentations] = useState<readonly AttemptPresentation[]>([]);
+  const [unreadable, setUnreadable] = useState<readonly string[]>([]);
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all');
   const [loadError, setLoadError] = useState('');
   const [unavailable, setUnavailable] = useState(false);
@@ -150,8 +151,9 @@ export default function Sudoku() {
       const rows = await listAttemptSummaries(puzzleId);
       const views = await listAttemptPresentations(rows.map((row) => row.id));
       if (cancelled) return;
-      setAttempts(newestAttempts(views));
-      setPresentations(views);
+      setAttempts(newestAttempts(rows));
+      setPresentations(views.presentations);
+      setUnreadable(views.unreadable);
     };
     const loadLibrary = async (filter: string | null) => {
       const [saved, plays] = await Promise.all([listPuzzleSummaries(), listAttemptSummaries()]);
@@ -165,7 +167,8 @@ export default function Sudoku() {
       if (cancelled) return;
       setPuzzles(saved);
       setAttempts(plays);
-      setPresentations(previews);
+      setPresentations(previews.presentations);
+      setUnreadable(previews.unreadable);
       if (filter === 'in-progress' || filter === 'completed') setCollectionFilter(filter);
     };
     Promise.resolve()
@@ -196,10 +199,17 @@ export default function Sudoku() {
           }
           publishPuzzle(p);
           if (attemptId) {
-            const a = await getAttempt(attemptId);
+            let a: Attempt | undefined;
+            let problem = 'This attempt is unavailable.';
+            try {
+              a = await getAttempt(attemptId);
+            } catch (error) {
+              if (error instanceof DOMException) throw error;
+              problem = 'This attempt’s saved moves are damaged, so it cannot be opened.';
+            }
             if (cancelled) return;
             if (!a || a.puzzleId !== id) {
-              setMessage('This attempt is unavailable.');
+              setMessage(problem);
               await loadAttemptRows(id);
               setScreen('detail');
               return;
@@ -524,6 +534,7 @@ export default function Sudoku() {
       const rows = grouped.get(p.id) ?? [];
       const selectedAttempt = p.status === 'ready' ? previewAttempt(rows) : undefined;
       const view = selectedAttempt ? presentationById.get(selectedAttempt.id) : undefined;
+      const damaged = !!selectedAttempt && unreadable.includes(selectedAttempt.id);
       const completedCount = rows.filter((row) => row.completedAt !== null).length;
       return {
         id: p.id,
@@ -537,10 +548,11 @@ export default function Sudoku() {
         preview: view
           ? { board: view.position.board, completed: view.completedAt !== null }
           : undefined,
-        href: selectedAttempt ? attemptURL(p.id, selectedAttempt.id) : puzzleURL(p.id),
+        damaged,
+        href: selectedAttempt && !damaged ? attemptURL(p.id, selectedAttempt.id) : puzzleURL(p.id),
       };
     });
-  }, [puzzles, attempts, presentationById]);
+  }, [puzzles, attempts, presentationById, unreadable]);
   const detailAttempts = useMemo(
     () => newestAttempts(attempts.filter((row) => row.puzzleId === puzzle?.id)),
     [attempts, puzzle?.id],
@@ -549,9 +561,13 @@ export default function Sudoku() {
     () => attemptStatistics(presentations.filter((view) => view.puzzleId === puzzle?.id)),
     [presentations, puzzle?.id],
   );
-  const detailPreviewId = previewAttempt(detailAttempts)?.id;
+  const readableAttempts = useMemo(
+    () => detailAttempts.filter((row) => !unreadable.includes(row.id)),
+    [detailAttempts, unreadable],
+  );
+  const detailPreviewId = previewAttempt(readableAttempts)?.id;
   const detailPreview = detailPreviewId ? presentationById.get(detailPreviewId) : undefined;
-  const continueTarget = continueAttempt(detailAttempts);
+  const continueTarget = continueAttempt(readableAttempts);
   const gameBoard =
     puzzle && position ? (
       <SudokuBoard
@@ -670,6 +686,7 @@ export default function Sudoku() {
               number: all.length - i,
               startedLabel: dateLabel(a.startedAt),
               complete: a.completedAt !== null,
+              damaged: unreadable.includes(a.id),
               moveCount: a.moveCount,
               durationLabel: view?.elapsedMs != null ? durationLabel(view.elapsedMs) : null,
               mistakes: view?.position.mistakes,

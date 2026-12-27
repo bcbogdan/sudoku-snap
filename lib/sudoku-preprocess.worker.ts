@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import type CV from '@techstark/opencv-js';
-import { detectGrid, extractDigitCell } from './sudoku-image-processing';
+import { detectGrid, extractDigitCell, orderCorners, warpToGrid } from './sudoku-image-processing';
 import type { PreprocessRequest, PreprocessResponse } from './sudoku-reader-protocol';
 
 declare const self: DedicatedWorkerGlobalScope & { cv: typeof CV };
@@ -80,20 +80,11 @@ async function preprocess(
     const points = detectGrid(cv, gray);
     if (points.length !== 4)
       throw new Error('Could not find a Sudoku grid. Try a clear photo of the whole board.');
-    const tl = points.reduce((a, b) => (a.x + a.y < b.x + b.y ? a : b)),
-      br = points.reduce((a, b) => (a.x + a.y > b.x + b.y ? a : b));
-    const tr = points.reduce((a, b) => (a.x - a.y > b.x - b.y ? a : b)),
-      bl = points.reduce((a, b) => (a.x - a.y < b.x - b.y ? a : b));
-    if (new Set([tl, tr, br, bl]).size !== 4)
-      throw new Error('Please rotate the photo so the board is upright.');
-    const from = own(
-      cv.matFromArray(4, 1, cv.CV_32FC2, [tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]),
-    );
-    const to = own(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, 899, 0, 899, 899, 0, 899]));
-    const transform = own(cv.getPerspectiveTransform(from, to)),
-      flat = own(new cv.Mat()),
+    const corners = orderCorners(points);
+    if (!corners) throw new Error('Please rotate the photo so the board is upright.');
+    const flat = own(new cv.Mat()),
       ink = own(new cv.Mat());
-    cv.warpPerspective(gray, flat, transform, new cv.Size(900, 900));
+    warpToGrid(cv, gray, flat, corners);
     cv.adaptiveThreshold(
       flat,
       ink,

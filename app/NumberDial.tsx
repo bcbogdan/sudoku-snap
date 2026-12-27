@@ -10,6 +10,9 @@ export interface NumberDialProps {
 
 export default function NumberDial({ onChoose, onClose }: NumberDialProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The long press that opens the dial can end with a click on whatever now sits under the
+  // finger. Accept pointer clicks only once a press has started inside the dialog.
+  const pressStarted = useRef(false);
   useLayoutEffect(() => {
     const element = dialog.current!;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -25,6 +28,13 @@ export default function NumberDial({ onChoose, onClose }: NumberDialProps) {
       ref={dialog}
       className="number-dial kit-number-dial"
       aria-labelledby="dial-title"
+      onPointerDownCapture={() => {
+        pressStarted.current = true;
+      }}
+      onClickCapture={(event) => {
+        // Keyboard and assistive-technology activation reports no click count.
+        if (event.detail !== 0 && !pressStarted.current) event.stopPropagation();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

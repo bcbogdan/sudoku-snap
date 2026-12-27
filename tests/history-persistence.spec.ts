@@ -210,7 +210,7 @@ test('Completed can hide unfinished puzzles; All restores them without any stora
   expect(await durableRecords(page)).toEqual(before);
 });
 
-test('missing projected final move reports unreadable history without discarding other durable records', async ({
+test('one damaged attempt is marked while its puzzle and other attempts stay usable', async ({
   page,
 }) => {
   await seedBeforeHandoff(page, 3);
@@ -238,13 +238,18 @@ test('missing projected final move reports unreadable history without discarding
   );
   const before = await durableRecords(page);
   await page.goto('/');
-  await expect(page.locator('main').getByRole('alert')).toContainText(
-    'Saved attempt history is incomplete.',
-  );
-  await expect(page.getByText('A place for every puzzle.')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Reload saved puzzles' }).click();
-  await expect(page.locator('main').getByRole('alert')).toContainText(
-    'Saved attempt history is incomplete.',
-  );
+  const card = page.locator('.kit-puzzle-card');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Latest attempt can’t be read');
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+  await card.click();
+  await expect(page.getByRole('heading', { name: puzzle.name })).toBeVisible();
+  await expect(page.locator('[data-damaged]')).toContainText('Saved moves are damaged');
+  await expect(page.locator('a.kit-attempt-row')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /^Continue attempt/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove puzzle' })).toBeVisible();
+  await page.goto(`/?puzzle=${puzzle.id}&attempt=${active.id}`);
+  await expect(page.getByText('saved moves are damaged, so it cannot be opened')).toBeVisible();
+  await expect(page.getByRole('heading', { name: puzzle.name })).toBeVisible();
   expect(await durableRecords(page)).toEqual(before);
 });

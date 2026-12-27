@@ -16,6 +16,8 @@ export interface PuzzleCardModel {
   readonly completedCount: number;
   readonly unfinishedCount?: number;
   readonly preview?: { readonly board: readonly number[]; readonly completed?: boolean };
+  // The preview attempt's saved moves could not be read; the puzzle itself is intact.
+  readonly damaged?: boolean;
   readonly href: string;
 }
 

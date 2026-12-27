@@ -1,8 +1,53 @@
 import type CV from '@techstark/opencv-js';
 import { hasDarkBackground } from './image-polarity';
 
+type Point = { x: number; y: number };
+export type Corners = [topLeft: Point, topRight: Point, bottomRight: Point, bottomLeft: Point];
+
+// Share of the 144 internal cell edges a real grid must show. Kept low because
+// thresholding can erase faint rules; a page or picture frame shows almost none.
+const minimumGridSupport = 0.4;
+
+// Null when rotation makes the upright order ambiguous.
+export function orderCorners(points: readonly Point[]): Corners | null {
+  if (points.length !== 4) return null;
+  const by = (score: (point: Point) => number) =>
+    points.reduce((best, point) => (score(point) < score(best) ? point : best));
+  const corners: Corners = [
+    by(({ x, y }) => x + y),
+    by(({ x, y }) => y - x),
+    by(({ x, y }) => -x - y),
+    by(({ x, y }) => x - y),
+  ];
+  return new Set(corners).size === 4 ? corners : null;
+}
+
+export function warpToGrid(
+  cv: typeof CV,
+  source: CV.Mat,
+  target: CV.Mat,
+  corners: Corners,
+  interpolation = cv.INTER_LINEAR,
+) {
+  const from = cv.matFromArray(
+    4,
+    1,
+    cv.CV_32FC2,
+    corners.flatMap(({ x, y }) => [x, y]),
+  );
+  const to = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, 899, 0, 899, 899, 0, 899]);
+  const transform = cv.getPerspectiveTransform(from, to);
+  try {
+    cv.warpPerspective(source, target, transform, new cv.Size(900, 900), interpolation);
+  } finally {
+    from.delete();
+    to.delete();
+    transform.delete();
+  }
+}
+
 // Leaves gray in the polarity used for detection so extraction uses the same ink.
-export function detectGrid(cv: typeof CV, gray: CV.Mat) {
+export function detectGrid(cv: typeof CV, gray: CV.Mat): Point[] {
   const blur = new cv.Mat();
   const binary = new cv.Mat();
   try {
@@ -21,8 +66,8 @@ export function detectGrid(cv: typeof CV, gray: CV.Mat) {
         31,
         9,
       );
-      const points = findGridCorners(cv, binary);
-      if (points.length === 4) return points;
+      const points = bestGrid(cv, binary);
+      if (points) return points;
     }
     return [];
   } finally {
@@ -31,36 +76,74 @@ export function detectGrid(cv: typeof CV, gray: CV.Mat) {
   }
 }
 
-export function findGridCorners(cv: typeof CV, binary: CV.Mat) {
+// Large convex quadrilaterals, largest first. Includes nested outlines: a sheet of
+// paper photographed on a table encloses the grid printed on it.
+export function findQuadrilaterals(cv: typeof CV, binary: CV.Mat): Point[][] {
   const contours = new cv.MatVector();
   const hierarchy = new cv.Mat();
-  let bestArea = binary.cols * binary.rows * 0.12;
-  let points: { x: number; y: number }[] = [];
+  const minimumArea = binary.cols * binary.rows * 0.12;
+  const found: { area: number; points: Point[] }[] = [];
   try {
-    cv.findContours(binary, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    cv.findContours(binary, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
     for (let i = 0; i < contours.size(); i++) {
       const contour = contours.get(i);
       const approx = new cv.Mat();
       try {
-        cv.approxPolyDP(contour, approx, 0.02 * cv.arcLength(contour, true), true);
         const area = cv.contourArea(contour);
-        if (approx.rows === 4 && area > bestArea && cv.isContourConvex(approx)) {
-          bestArea = area;
-          points = Array.from({ length: 4 }, (_, j) => ({
-            x: approx.data32S[j * 2],
-            y: approx.data32S[j * 2 + 1],
-          }));
-        }
+        if (area <= minimumArea) continue;
+        cv.approxPolyDP(contour, approx, 0.02 * cv.arcLength(contour, true), true);
+        if (approx.rows === 4 && cv.isContourConvex(approx))
+          found.push({
+            area,
+            points: Array.from({ length: 4 }, (_, j) => ({
+              x: approx.data32S[j * 2],
+              y: approx.data32S[j * 2 + 1],
+            })),
+          });
       } finally {
         contour.delete();
         approx.delete();
       }
     }
-    return points;
+    return found.sort((a, b) => b.area - a.area).map(({ points }) => points);
   } finally {
     contours.delete();
     hierarchy.delete();
   }
+}
+
+function bestGrid(cv: typeof CV, binary: CV.Mat): Point[] | null {
+  const flat = new cv.Mat();
+  try {
+    let best: { points: Point[]; support: number } | null = null;
+    for (const points of findQuadrilaterals(cv, binary).slice(0, 12)) {
+      const corners = orderCorners(points);
+      // Keep an ambiguous outline so the caller can ask for an upright photo.
+      if (!corners) {
+        best ??= { points, support: 0 };
+        continue;
+      }
+      warpToGrid(cv, binary, flat, corners, cv.INTER_NEAREST);
+      const support = gridSupport(flat);
+      // A border yields nested inner and outer outlines; prefer the larger one
+      // unless a smaller one is clearly more grid-like.
+      if (support >= minimumGridSupport && support > (best?.support ?? 0) + 0.1)
+        best = { points, support };
+    }
+    return best?.points ?? null;
+  } finally {
+    flat.delete();
+  }
+}
+
+function gridSupport(flat: CV.Mat): number {
+  let supported = 0;
+  for (let line = 1; line < 9; line++)
+    for (let cell = 0; cell < 9; cell++)
+      for (const horizontal of [true, false])
+        if (gridLine(flat, horizontal, line * 100, cell * 100 + 15, cell * 100 + 85) !== null)
+          supported++;
+  return supported / 144;
 }
 
 function gridLine(ink: CV.Mat, horizontal: boolean, nominal: number, start: number, end: number) {

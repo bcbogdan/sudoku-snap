@@ -76,6 +76,15 @@
   font: var(--text-meta);
 }
 
+.kit-puzzle-card__damaged {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-cell-error);
+  font: var(--text-meta);
+}
+
 .kit-puzzle-card__meta > span {
   display: inline-block;
   max-inline-size: 100%;
