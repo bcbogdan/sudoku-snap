@@ -19,6 +19,8 @@ pub enum Error {
     Ambiguous,
     /// The solver stopped before it could decide whether a solution is unique.
     BudgetExceeded,
+    /// Every attempt the generator is allowed missed the requested difficulty.
+    GenerationFailed,
     InvalidLink,
     ConflictingClues,
     InvalidName,
@@ -47,6 +49,7 @@ impl fmt::Display for Error {
             Self::BudgetExceeded => {
                 "This puzzle could not be checked. Look for a missing or wrong clue."
             }
+            Self::GenerationFailed => "Could not make a puzzle at this level. Please try again.",
             Self::InvalidLink => "This puzzle link is invalid.",
             Self::ConflictingClues => "Correct conflicting clues before sharing this puzzle.",
             Self::InvalidName => "Use a nonblank puzzle name of at most 80 UTF-16 code units.",
