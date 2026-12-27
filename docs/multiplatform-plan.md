@@ -204,6 +204,9 @@ scanner reads correctly; fewer confident wrong digits than today on the new phot
 If it fails, desktop ships with manual entry, share links and backup import. Web keeps
 its current scanner until the new one passes the same gate in browsers.
 
+**Outcome:** `crates/sudoku-scan` passes on the fixtures and development photos. The separate
+evaluation photos have still to confirm it. See `docs/rust-scanner-evaluation.md`.
+
 ### Phase 5: Rune trial
 
 One window with a playable board, using the real core and temporary storage. Pin one
