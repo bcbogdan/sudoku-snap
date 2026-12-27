@@ -7,7 +7,7 @@ pub use crate::network::{
 };
 
 use crate::glyph::{Content, isolate};
-use crate::grid::Bounds;
+use crate::grid::{Bounds, Flat};
 use crate::pixels::GrayImage;
 
 /// Edges of a cell within a flattened image, in pixels.
@@ -26,10 +26,13 @@ pub fn prepare(
     edges: CellEdges,
     light_on_dark: bool,
 ) -> Option<Patch> {
-    let image = GrayImage {
-        width,
-        height: gray.len() / width,
-        data: gray,
+    let image = Flat {
+        gray: GrayImage {
+            width,
+            height: gray.len() / width,
+            data: gray,
+        },
+        colours: Vec::new(),
     };
     let bounds = Bounds {
         left: edges.left,

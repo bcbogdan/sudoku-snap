@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use crate::glyph::{Content, PATCH, Patch};
 use crate::network::Network;
+use crate::style::{Match, compare_with_print};
 use crate::{CellReading, Reading, ScanError};
 
 static NETWORK: LazyLock<Network> = LazyLock::new(|| {
@@ -13,6 +14,9 @@ const UNCERTAIN_BELOW: f32 = 0.9;
 const AMBIGUOUS_TILT: std::ops::RangeInclusive<f32> = 30.0..=60.0;
 /// How much more likely (natural log) another orientation must be to win.
 const TURN_EVIDENCE: f32 = 6.0;
+/// A misread clue clashes with a few others. When this share of the digits clash, the
+/// grid is some other table of numbers.
+const CLASHES_OF_ANOTHER_TABLE: f32 = 0.5;
 
 pub(crate) fn read(
     contents: &[Content],
@@ -40,9 +44,18 @@ pub(crate) fn read(
         return Err(ScanError::AmbiguousRotation);
     }
     let turn = if lead(0) >= TURN_EVIDENCE { best } else { 0 };
-    let cells = &turns[turn];
+    let cells = &mut turns[turn];
+    set_handwriting_apart(contents, cells, turn);
     if cells.iter().all(|cell| cell.reading.digit == 0) {
         return Err(ScanError::NoDigits);
+    }
+    let clashing = clashes(cells);
+    let digits = cells.iter().filter(|cell| cell.reading.digit != 0).count();
+    if clashing.len() as f32 > CLASHES_OF_ANOTHER_TABLE * digits as f32 {
+        return Err(ScanError::NoGrid);
+    }
+    for index in clashing {
+        cells[index].uncertain = true;
     }
     Ok(Reading {
         cells: std::array::from_fn(|index| cells[turned_index(index, turn)].reading),
@@ -51,6 +64,46 @@ pub(crate) fn read(
             .collect(),
         quarter_turns: turn as u8,
     })
+}
+
+/// Answers in another ink are left out of the clues, and digits that merely look unlike the
+/// print are kept. The player should check both.
+fn set_handwriting_apart(contents: &[Content], cells: &mut [Classified], turn: usize) {
+    let (indices, styles): (Vec<_>, Vec<_>) = contents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, content)| match content {
+            Content::Glyph(glyph) if cells[index].reading.digit != 0 => {
+                Some((index, glyph.style.turned(turn)))
+            }
+            _ => None,
+        })
+        .unzip();
+    for (index, found) in indices.into_iter().zip(compare_with_print(&styles)) {
+        let cell = &mut cells[index];
+        cell.uncertain |= found != Match::Print;
+        if found == Match::OtherInk {
+            cell.reading.digit = 0;
+        }
+    }
+}
+
+/// Cells whose digit appears again in their row, column or box.
+fn clashes(cells: &[Classified]) -> Vec<usize> {
+    let place = |index: usize| (index / 9, index % 9, index / 27 * 3 + index % 9 / 3);
+    (0..cells.len())
+        .filter(|&index| {
+            let digit = cells[index].reading.digit;
+            let (row, column, block) = place(index);
+            digit != 0
+                && (0..cells.len()).any(|other| {
+                    let (other_row, other_column, other_block) = place(other);
+                    other != index
+                        && cells[other].reading.digit == digit
+                        && (other_row == row || other_column == column || other_block == block)
+                })
+        })
+        .collect()
 }
 
 struct Classified {
@@ -155,6 +208,41 @@ mod tests {
             read(&contents, 0.0, || Ok(())).unwrap_err(),
             ScanError::NoDigits
         );
+    }
+
+    fn cells(digits: impl Fn(usize, usize) -> usize) -> Vec<Classified> {
+        (0..81)
+            .map(|index| Classified {
+                reading: CellReading {
+                    digit: digits(index / 9, index % 9) as u8,
+                    confidence: 1.0,
+                },
+                uncertain: false,
+                likelihood: 0.0,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_solved_board_has_no_clashes() {
+        let board = cells(|row, column| (row * 3 + row / 3 + column) % 9 + 1);
+        assert!(clashes(&board).is_empty());
+    }
+
+    #[test]
+    fn a_misread_clue_clashes_with_its_twin() {
+        let mut board = cells(|_, _| 0);
+        board[0].reading.digit = 7;
+        board[10].reading.digit = 7;
+        board[80].reading.digit = 7;
+        assert_eq!(clashes(&board), [0, 10]);
+    }
+
+    #[test]
+    fn a_table_of_products_clashes_throughout() {
+        let table = cells(|row, column| (row + 1) * (column + 1) % 10);
+        let digits = table.iter().filter(|cell| cell.reading.digit != 0).count();
+        assert!(clashes(&table).len() as f32 > CLASHES_OF_ANOTHER_TABLE * digits as f32);
     }
 
     #[test]

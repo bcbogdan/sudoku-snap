@@ -7,6 +7,7 @@ mod grid;
 mod ink;
 mod network;
 mod pixels;
+mod style;
 #[cfg(feature = "training")]
 pub mod training;
 
@@ -99,7 +100,9 @@ pub fn scan(
         return Err(ScanError::ImageTooSmall);
     }
     let image = image.shrink_to(WORKING_SIZE);
-    let grid = grid::Grid::find(&image, || proceed(Stage::FindingGrid))?;
+    let grid = grid::Grid::find(&image, pixels, (width, height), || {
+        proceed(Stage::FindingGrid)
+    })?;
     let mut contents = Vec::with_capacity(81);
     for index in 0..81 {
         if index % 9 == 0 {

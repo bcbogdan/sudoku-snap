@@ -1,6 +1,6 @@
-use crate::grid::{Bounds, CELL};
+use crate::grid::{Bounds, CELL, Flat};
 use crate::ink::{Component, Components, Ink};
-use crate::pixels::GrayImage;
+use crate::style::{Style, Tint};
 
 pub const PATCH: usize = 28;
 
@@ -13,6 +13,7 @@ pub(crate) struct Glyph {
     pub contrast: f32,
     /// Whether its ink runs into the edge of the cell.
     on_edge: bool,
+    pub style: Style,
 }
 
 #[cfg(test)]
@@ -22,6 +23,7 @@ impl Glyph {
             patch,
             contrast,
             on_edge: false,
+            style: Style::default(),
         }
     }
 }
@@ -38,6 +40,7 @@ const FAINTEST_INK: f32 = 12.0;
 const SMALLEST_DIGIT: usize = 20;
 
 struct Cell {
+    colours: Vec<[u8; 3]>,
     width: usize,
     height: usize,
     /// Difference from the paper, positive for ink.
@@ -45,7 +48,7 @@ struct Cell {
     noise: f32,
 }
 
-pub(crate) fn isolate(image: &GrayImage, bounds: Bounds, light_on_dark: bool) -> Content {
+pub(crate) fn isolate(image: &Flat, bounds: Bounds, light_on_dark: bool) -> Content {
     let Some(mut cell) = Cell::cut(image, bounds, light_on_dark) else {
         return Content::Unclear;
     };
@@ -74,7 +77,8 @@ pub(crate) fn isolate(image: &GrayImage, bounds: Bounds, light_on_dark: bool) ->
 }
 
 impl Cell {
-    fn cut(image: &GrayImage, bounds: Bounds, light_on_dark: bool) -> Option<Self> {
+    fn cut(flat: &Flat, bounds: Bounds, light_on_dark: bool) -> Option<Self> {
+        let image = &flat.gray;
         const INSET: usize = 4;
         let (left, top) = (bounds.left + INSET, bounds.top + INSET);
         let (right, bottom) = (bounds.right - INSET, bounds.bottom - INSET);
@@ -95,7 +99,16 @@ impl Cell {
         let ink = (0..values.len())
             .map(|at| sign * (values[at] - paper.at(at % width, at / width)))
             .collect();
+        let colours = if flat.colours.is_empty() {
+            Vec::new()
+        } else {
+            (top..bottom)
+                .flat_map(|y| &flat.colours[y * image.width..][left..right])
+                .copied()
+                .collect()
+        };
         Some(Self {
+            colours,
             width,
             height,
             ink,
@@ -126,6 +139,7 @@ impl Cell {
             }));
         }
         Self {
+            colours: self.colours.clone(),
             ink: levelled,
             ..*self
         }
@@ -155,7 +169,12 @@ impl Cell {
                 Content::Blank
             };
         };
+        let is_digit = |at: usize| match components.labels[at] {
+            0 => false,
+            label => members[label as usize - 1],
+        };
         Content::Glyph(Box::new(Glyph {
+            style: self.style(is_digit, extent),
             patch: self.patch(&components.labels, &members, extent, peak),
             contrast: peak,
             on_edge,
@@ -214,6 +233,73 @@ impl Cell {
             extent = union(item, &extent);
         }
         Some((members, extent, main_on_edge))
+    }
+
+    fn style(&self, is_digit: impl Fn(usize) -> bool, extent: Component) -> Style {
+        let (mut area, mut outline) = (0usize, 0usize);
+        for y in extent.top..extent.bottom {
+            for x in extent.left..extent.right {
+                let at = y * self.width + x;
+                if !is_digit(at) {
+                    continue;
+                }
+                area += 1;
+                let inside = x > 0
+                    && y > 0
+                    && x + 1 < self.width
+                    && y + 1 < self.height
+                    && [at - 1, at + 1, at - self.width, at + self.width]
+                        .into_iter()
+                        .all(&is_digit);
+                outline += usize::from(!inside);
+            }
+        }
+        let across = |x: usize| x as f32 / self.width as f32;
+        let down = |y: usize| y as f32 / self.height as f32;
+        Style {
+            extent: [
+                across(extent.left),
+                down(extent.top),
+                across(extent.right),
+                down(extent.bottom),
+            ],
+            stroke: 2.0 * area as f32 / outline.max(1) as f32 / CELL as f32,
+            tint: self.tint(is_digit),
+        }
+    }
+
+    fn tint(&self, is_digit: impl Fn(usize) -> bool) -> Option<Tint> {
+        let peak = self.peak();
+        let (mut ink, mut paper) = ([0f32; 3], [0f32; 3]);
+        let (mut ink_count, mut paper_count) = (0f32, 0f32);
+        for (at, colour) in self.colours.iter().enumerate() {
+            // Blurred edges mix both, so only clear cases count.
+            let (sum, count) = if is_digit(at) && self.ink[at] > 0.75 * peak {
+                (&mut ink, &mut ink_count)
+            } else if self.ink[at].abs() < 0.15 * peak {
+                (&mut paper, &mut paper_count)
+            } else {
+                continue;
+            };
+            *count += 1.0;
+            for (sum, value) in sum.iter_mut().zip(colour) {
+                *sum += f32::from(*value);
+            }
+        }
+        if ink_count < 5.0 || paper_count < 5.0 {
+            return None;
+        }
+        // Dividing by the paper cancels the colour of the light.
+        let dimmed: [f32; 3] = std::array::from_fn(|channel| {
+            let (ink, paper) = (ink[channel] / ink_count, paper[channel] / paper_count);
+            (paper - ink) / paper.max(ink).max(1.0)
+        });
+        let mean = dimmed.iter().sum::<f32>() / 3.0;
+        let brightness = paper.iter().sum::<f32>().max(1.0);
+        Some(Tint {
+            ink: dimmed.map(|channel| channel - mean),
+            paper: paper.map(|channel| channel / brightness),
+        })
     }
 
     fn patch(&self, labels: &[u32], members: &[bool], extent: Component, peak: f32) -> Patch {
@@ -390,6 +476,7 @@ fn median(mut values: Vec<f32>) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pixels::GrayImage;
 
     const SIDE: usize = 120;
     const BOUNDS: Bounds = Bounds {
@@ -400,12 +487,16 @@ mod tests {
     };
 
     fn isolate_drawn(light_on_dark: bool, pixel: impl Fn(usize, usize) -> u8) -> Content {
-        let image = GrayImage {
+        let gray = GrayImage {
             width: SIDE,
             height: SIDE,
             data: (0..SIDE * SIDE)
                 .map(|at| pixel(at % SIDE, at / SIDE))
                 .collect(),
+        };
+        let image = Flat {
+            gray,
+            colours: Vec::new(),
         };
         isolate(&image, BOUNDS, light_on_dark)
     }

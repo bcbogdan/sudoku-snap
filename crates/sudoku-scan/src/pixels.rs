@@ -9,6 +9,22 @@ pub enum Pixels<'a> {
     Rgba(&'a [u8]),
 }
 
+impl Pixels<'_> {
+    /// The colour nearest to a position given as fractions of the width and height.
+    /// `None` for gray images and positions outside.
+    pub(crate) fn colour_at(self, x: f32, y: f32, width: usize, height: usize) -> Option<[u8; 3]> {
+        let Self::Rgba(data) = self else { return None };
+        if !(0.0..1.0).contains(&x) || !(0.0..1.0).contains(&y) {
+            return None;
+        }
+        let column = (x * width as f32) as usize;
+        let row = (y * height as f32) as usize;
+        data.get((row * width + column) * 4..)?
+            .first_chunk()
+            .copied()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct GrayImage {
     pub width: usize,

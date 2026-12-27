@@ -1,7 +1,7 @@
 use crate::ScanError;
 use crate::geometry::{Homography, Point, Quad, convex_hull, enclosing_quad, tilt};
 use crate::ink::{Component, Components, Ink};
-use crate::pixels::GrayImage;
+use crate::pixels::{GrayImage, Pixels};
 
 pub(crate) const CELL: usize = 100;
 /// Room around the flattened grid, so its outer lines can be followed too.
@@ -19,6 +19,13 @@ const MINIMUM_SUPPORT: f32 = 0.4;
 const MAXIMUM_EXTRA_LINES: f32 = 0.1;
 const CONVINCING: f32 = 0.9;
 
+/// A photo seen straight from above, with the grid at a fixed place and size.
+pub(crate) struct Flat {
+    pub gray: GrayImage,
+    /// Row by row like `gray`; empty when the photo has no colours.
+    pub colours: Vec<[u8; 3]>,
+}
+
 /// The part of a flattened image that one cell occupies, between its lines.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Bounds {
@@ -29,7 +36,7 @@ pub(crate) struct Bounds {
 }
 
 pub(crate) struct Grid {
-    pub flat: GrayImage,
+    pub flat: Flat,
     pub light_on_dark: bool,
     pub tilt: f32,
     lattice: Lattice,
@@ -45,8 +52,11 @@ struct Candidate {
 }
 
 impl Grid {
+    /// `image` may be a reduced copy of `original`, whose size is `width` by `height`.
     pub fn find(
         image: &GrayImage,
+        original: Pixels,
+        (width, height): (usize, usize),
         mut proceed: impl FnMut() -> Result<(), ScanError>,
     ) -> Result<Self, ScanError> {
         let small = image.shrink_to(DETECTION_SIZE);
@@ -78,17 +88,32 @@ impl Grid {
             }
         }
         let best = best.ok_or(ScanError::NoGrid)?;
-        let scale = image.width as f32 / small.width as f32;
-        let flat = flatten(|point| {
+        // Fractions of the size line up between all copies of the photo.
+        let place = |point| {
             let Point { x, y } = best.view.apply(point);
-            // Pixel centres, not corners, line up between the two sizes.
-            image.sample((x + 0.5) * scale - 0.5, (y + 0.5) * scale - 0.5) as u8
+            let (across, down) = (small.width as f32, small.height as f32);
+            ((x + 0.5) / across, (y + 0.5) / down)
+        };
+        let gray = flatten(|point| {
+            let (x, y) = place(point);
+            let (across, down) = (image.width as f32, image.height as f32);
+            image.sample(x * across - 0.5, y * down - 0.5) as u8
         });
+        let colours = match original {
+            Pixels::Gray(_) => Vec::new(),
+            Pixels::Rgba(_) => flatten(|point| {
+                let (x, y) = place(point);
+                original.colour_at(x, y, width, height).unwrap_or_default()
+            }),
+        };
         Ok(Self {
-            flat: GrayImage {
-                width: FLAT,
-                height: FLAT,
-                data: flat,
+            flat: Flat {
+                gray: GrayImage {
+                    width: FLAT,
+                    height: FLAT,
+                    data: gray,
+                },
+                colours,
             },
             light_on_dark: best.light_on_dark,
             tilt: best.tilt,
