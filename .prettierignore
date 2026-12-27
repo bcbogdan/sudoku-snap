@@ -17,3 +17,4 @@ screen-report/
 .agents/
 tests/fixtures/ocr-evaluation/*.json
 target/
+lib/core-wasm/
