@@ -1,0 +1,287 @@
+// Compares the browser scanner with crates/sudoku-scan on identical pixels, cell by cell.
+// Accuracy is reported, not asserted. Images and results stay on this machine.
+//
+//   npx tsx tests/scan-comparison.mts [report.json]
+//   npx tsx tests/scan-comparison.mts --manifest m.json --labels l.json [--split dev] [report.json]
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { chromium, type Browser } from '@playwright/test';
+import { scoreBoard } from './ocr-evaluation-metrics';
+import { fixtureCases, folderCases, type ScanCase } from './scan-comparison-cases';
+import { serveReader } from './support/browser-reader';
+
+interface Scan {
+  board: number[] | null;
+  uncertain: number[];
+  error: string | null;
+  milliseconds: number;
+  addedKilobytes: number | null;
+}
+
+const { values: options, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    manifest: { type: 'string' },
+    labels: { type: 'string' },
+    split: { type: 'string' },
+    'only-new': { type: 'boolean' },
+  },
+});
+if (Boolean(options.manifest) !== Boolean(options.labels))
+  throw new Error('Pass --manifest and --labels together.');
+const cases = options.manifest
+  ? await folderCases(options.manifest, options.labels!, options.split)
+  : await fixtureCases();
+
+execFileSync(
+  'cargo',
+  ['build', '--release', '--locked', '-p', 'sudoku-scan', '--example', 'scan'],
+  { stdio: 'inherit' },
+);
+const temporary = await mkdtemp(
+  path.join(process.env.OCR_EVALUATION_TEMP_DIR ?? '/tmp/opencode', 'scan-comparison-'),
+);
+const reader = await serveReader(Number(process.env.OCR_EVALUATION_PORT ?? 3193));
+const browser = await chromium.launch({ headless: true });
+const results: (ScanCase & { current: Scan | null; next: Scan })[] = [];
+try {
+  for (const item of cases) {
+    const pixels = path.join(temporary, 'pixels.png');
+    await writeFile(pixels, await decode(browser, item));
+    const [line] = execFileSync('target/release/examples/scan', [pixels], { encoding: 'utf8' })
+      .trim()
+      .split('\n');
+    const next: Scan = JSON.parse(line);
+    const current = options['only-new'] ? null : await scanInBrowser(browser, pixels);
+    results.push({ ...item, current, next });
+    console.error(`${results.length}/${cases.length} ${item.id}`);
+  }
+} finally {
+  await browser.close();
+  await reader.close();
+  await rm(temporary, { recursive: true, force: true });
+}
+
+printTable();
+if (positionals[0])
+  await writeFile(
+    positionals[0],
+    `${JSON.stringify(
+      {
+        commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+        measuredAt: new Date().toISOString(),
+        results: results.map(({ file, ...result }) => result),
+      },
+      null,
+      2,
+    )}\n`,
+  );
+
+/** The case as an upright PNG, so that both scanners start from the same decoded pixels. */
+async function decode(browser: Browser, item: ScanCase): Promise<Buffer> {
+  const page = await browser.newPage();
+  try {
+    await page.goto(reader.url);
+    const source = item.file ? (await readFile(item.file)).toString('base64') : null;
+    const png = await page.evaluate(
+      async ({ source, variant }) => {
+        const bytes = source && Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+        const bitmap = bytes ? await createImageBitmap(new Blob([bytes])) : null;
+        const canvas = new OffscreenCanvas(bitmap?.width ?? 900, bitmap?.height ?? 900);
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = 'white';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        if (bitmap) {
+          context.translate(canvas.width / 2, canvas.height / 2);
+          if (variant === 'rotate-2') context.rotate((2 * Math.PI) / 180);
+          if (variant === 'blur-1') context.filter = 'blur(1px)';
+          context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+        } else if (variant === 'text-only') {
+          context.fillStyle = 'black';
+          context.font = '40px sans-serif';
+          context.fillText('Shopping list', 90, 180);
+          context.fillText('1 apple, 2 oranges, 3 pears', 90, 270);
+        }
+        const blob = await canvas.convertToBlob({ type: 'image/png' });
+        const url = await new Promise<string>((resolve, reject) => {
+          const file = new FileReader();
+          file.onload = () => resolve(file.result as string);
+          file.onerror = () => reject(file.error);
+          file.readAsDataURL(blob);
+        });
+        return url.slice(url.indexOf(',') + 1);
+      },
+      { source, variant: item.variant },
+    );
+    return Buffer.from(png, 'base64');
+  } finally {
+    await page.close();
+  }
+}
+
+async function scanInBrowser(browser: Browser, pixels: string): Promise<Scan> {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript('window.__name = (value) => value');
+    const page = await context.newPage();
+    await page.goto(reader.url);
+    const image = (await readFile(pixels)).toString('base64');
+    await page.evaluate((image) => {
+      const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+      Object.assign(window, { photo: new File([bytes], 'photo.png', { type: 'image/png' }) });
+    }, image);
+    const before = await browserMemory();
+    let peak = before;
+    let running = true;
+    const sampling = (async () => {
+      while (running) {
+        const now = await browserMemory();
+        if (now !== null && peak !== null) peak = Math.max(peak, now);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+    })();
+    const result = await page.evaluate(async () => {
+      const entry = '/reader.js';
+      const { readSudoku } = await import(/* @vite-ignore */ entry);
+      const started = performance.now();
+      const finish = (board: number[] | null, uncertain: number[], error: string | null) => ({
+        board,
+        uncertain,
+        error,
+        milliseconds: performance.now() - started,
+      });
+      try {
+        const { photo } = window as unknown as { photo: File };
+        const { board, uncertain } = await readSudoku(photo, () => {});
+        return finish(board, uncertain, null);
+      } catch (error) {
+        return finish(null, [], error instanceof Error ? error.message : String(error));
+      }
+    });
+    running = false;
+    await sampling;
+    return {
+      ...result,
+      addedKilobytes: peak === null || before === null ? null : peak - before,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+/** Proportional memory of every process this script started; null outside Linux. */
+async function browserMemory(): Promise<number | null> {
+  try {
+    const parents = new Map<number, number>();
+    for (const name of await readdir('/proc')) {
+      if (!/^\d+$/.test(name)) continue;
+      const status = await readFile(`/proc/${name}/stat`, 'utf8').catch(() => '');
+      const parent = /\) \S (\d+)/.exec(status)?.[1];
+      if (parent) parents.set(Number(name), Number(parent));
+    }
+    const ours = (id: number | undefined): boolean =>
+      id !== undefined && (parents.get(id) === process.pid || ours(parents.get(id)));
+    let total = 0;
+    for (const id of parents.keys()) {
+      if (!ours(id)) continue;
+      const usage = await readFile(`/proc/${id}/smaps_rollup`, 'utf8').catch(() => '');
+      total += Number(/^Pss:\s+(\d+)/m.exec(usage)?.[1] ?? 0);
+    }
+    return total;
+  } catch {
+    return null;
+  }
+}
+
+interface Summary {
+  /** For images a scanner must refuse; null for puzzles. */
+  rejected: boolean | null;
+  /** Null when no board was read. */
+  exact: number | null;
+  missed: number;
+  silentlyMissed: number;
+  wrong: number;
+  silentlyWrong: number;
+  flagged: number;
+}
+
+function summarize(expected: number[] | null, scan: Scan): Summary {
+  const nothing = { missed: 0, silentlyMissed: 0, wrong: 0, silentlyWrong: 0, flagged: 0 };
+  if (!expected) return { ...nothing, rejected: scan.board === null, exact: null };
+  if (!scan.board) return { ...nothing, rejected: null, exact: null };
+  const score = scoreBoard(expected, scan.board, scan.uncertain);
+  const wrong = score.mismatches.filter(({ actual }) => actual !== 0);
+  const missed = score.mismatches.filter(({ actual }) => actual === 0);
+  return {
+    rejected: null,
+    exact: score.exactCells,
+    missed: missed.length,
+    silentlyMissed: missed.filter(({ flagged }) => !flagged).length,
+    wrong: wrong.length,
+    silentlyWrong: wrong.filter(({ flagged }) => !flagged).length,
+    flagged: scan.uncertain.length,
+  };
+}
+
+function printTable() {
+  const cell = (expected: number[] | null, scan: Scan | null) => {
+    if (!scan) return ['', '', '', '', ''];
+    const summary = summarize(expected, scan);
+    const outcome =
+      summary.rejected !== null
+        ? [summary.rejected ? 'rejected' : 'NOT REJECTED', '', '', '']
+        : summary.exact === null
+          ? ['no reading', '', '', '']
+          : [
+              `${summary.exact}/81`,
+              `${summary.missed} (${summary.silentlyMissed})`,
+              `${summary.wrong} (${summary.silentlyWrong})`,
+              `${summary.flagged}`,
+            ];
+    const memory = scan.addedKilobytes === null ? '?' : (scan.addedKilobytes / 1024).toFixed(0);
+    return [...outcome, `${scan.milliseconds.toFixed(0)} ms, ${memory} MB`];
+  };
+  const headings = ['exact', 'missed', 'wrong', 'flagged', 'cost'];
+  const rows = [
+    [
+      'case',
+      ...headings.map((name) => `current ${name}`),
+      ...headings.map((name) => `new ${name}`),
+    ],
+    ...results.map(({ id, expected, current, next }) => [
+      id,
+      ...cell(expected, current),
+      ...cell(expected, next),
+    ]),
+  ];
+  rows.splice(
+    1,
+    0,
+    rows[0].map(() => '---'),
+  );
+  console.log('Missed clues and wrong digits: total (not flagged uncertain).\n');
+  for (const row of rows) console.log(`| ${row.join(' | ')} |`);
+
+  console.log('');
+  for (const group of [...new Set(results.map(({ group }) => group)), 'all'])
+    for (const scanner of ['current', 'next'] as const) {
+      const scans = results
+        .filter((result) => group === 'all' || result.group === group)
+        .flatMap(({ expected, [scanner]: scan }) => (scan ? [summarize(expected, scan)] : []));
+      if (!scans.length) continue;
+      const sum = (name: 'missed' | 'silentlyMissed' | 'wrong' | 'silentlyWrong' | 'flagged') =>
+        scans.reduce((total, scan) => total + scan[name], 0);
+      const boards = scans.filter((scan) => scan.rejected === null);
+      const negatives = scans.filter((scan) => scan.rejected !== null);
+      console.log(
+        `${group}, ${scanner === 'next' ? 'new' : 'current'}: ` +
+          `${boards.filter((scan) => scan.exact === 81).length}/${boards.length} boards perfect, ` +
+          `${boards.filter((scan) => scan.exact === null).length} not read, ` +
+          `${sum('missed')} (${sum('silentlyMissed')}) missed, ` +
+          `${sum('wrong')} (${sum('silentlyWrong')}) wrong, ${sum('flagged')} flagged, ` +
+          `${negatives.filter((scan) => scan.rejected).length}/${negatives.length} negatives rejected`,
+      );
+    }
+}
