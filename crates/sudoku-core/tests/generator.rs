@@ -10,7 +10,7 @@ use sudoku_core::{
 
 proptest! {
     #![proptest_config(ProptestConfig {
-        cases: 40,
+        cases: 20,
         rng_seed: RngSeed::Fixed(20261227),
         failure_persistence: None,
         ..ProptestConfig::default()

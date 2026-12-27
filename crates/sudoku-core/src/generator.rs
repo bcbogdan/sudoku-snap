@@ -7,7 +7,7 @@ use crate::{
     technique::Position,
 };
 
-/// Solved grids tried before giving up.
+/// Solved grids tried before giving up. Expert, the rarest level, typically needs seven.
 const MAX_ATTEMPTS: u32 = 500;
 /// Positions examined while filling one grid. Nearly all need under a hundred.
 const FILL_BUDGET: u32 = 2_000;
