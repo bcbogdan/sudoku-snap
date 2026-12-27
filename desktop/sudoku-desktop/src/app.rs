@@ -79,6 +79,10 @@ impl State {
         self.game.select(cell);
     }
 
+    pub(crate) fn focus_board(&self, ring: bool, tx: &mut Tx) {
+        tx.focus(view::cell_key(self.game.selected()), ring);
+    }
+
     pub(crate) fn open_image(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
             title: "Open a puzzle photo".into(),
@@ -109,9 +113,8 @@ impl State {
             Ok(Some(path)) => self.photo.load(Source::File(path), self.waker.clone()),
             Ok(None) => {}
             Err(error) => {
-                self.photo
-                    .fail(format!("Could not show the file dialog: {error}"));
-                self.announce_photo(tx);
+                self.photo.fail(error.to_string());
+                self.say("The file dialog could not open.".into(), tx);
             }
         }
     }
@@ -152,8 +155,8 @@ impl State {
         };
         match shortcut {
             Shortcut::Move(direction) => {
-                let cell = self.game.move_selection(direction);
-                tx.focus(view::cell_key(cell), true);
+                self.game.move_selection(direction);
+                self.focus_board(true, tx);
             }
             Shortcut::Digit(value) => self.enter(value, tx),
             Shortcut::Erase => self.erase(tx),
@@ -187,7 +190,7 @@ impl State {
         let mut changed = false;
         if !self.started {
             self.started = true;
-            tx.focus(view::cell_key(self.game.selected()), false);
+            self.focus_board(false, tx);
         }
         if self.photo.poll() {
             self.announce_photo(tx);

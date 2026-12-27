@@ -23,6 +23,8 @@ pub fn board(game: &Game<MemoryStore>, room: f32, colors: &Palette) -> El {
         row()
             .key(format!("row-{}", row_number + 1))
             .role("row")
+            // Without a name, the row is announced as all nine cells at once.
+            .label(format!("Row {}", row_number + 1))
             .row_index(row_number + 1)
             .children(cells)
     });
@@ -52,6 +54,7 @@ fn cell(cell: Cell, completed: bool, size: f32, colors: &Palette) -> El {
         .read_only(cell.given || completed)
         .invalid(cell.mistake)
         .focusable(true)
+        .focus_on_press()
         .tab_index(if cell.selected { 0 } else { -1 })
         .focus_ring(LINE, -5.0, colors.ink)
         .on_focus_change(move |state: &mut State, focused, _| {

@@ -114,6 +114,8 @@ fn the_board_is_a_nine_by_nine_grid() {
     assert_eq!(rows.len(), 9);
     for (row_index, row) in rows.iter().enumerate() {
         assert_eq!(row["role"].as_str(), Some("row"));
+        let name = format!("Row {}", row_index + 1);
+        assert_eq!(row["name"].as_str(), Some(name.as_str()));
         let cells = row["children"].as_array().unwrap();
         assert_eq!(cells.len(), 9);
         for (column_index, cell) in cells.iter().enumerate() {
@@ -209,7 +211,7 @@ fn modified_keys_leave_the_board_alone() {
 }
 
 #[test]
-fn the_mouse_plays_and_typing_continues_after_a_button() {
+fn the_mouse_plays_and_leaves_the_keyboard_on_the_board() {
     let mut window = Window::open();
     window.click("cell-12");
     assert!(has_state(&window.node("cell-12"), "selected"));
@@ -218,6 +220,7 @@ fn the_mouse_plays_and_typing_continues_after_a_button() {
     window.click("cell-10");
     window.click("digit-7");
     assert_eq!(window.name("cell-10"), "Row 2, column 2, 7, entered");
+    assert_eq!(window.focused().as_deref(), Some("cell-10"));
     window.click("undo");
     assert_eq!(window.name("cell-10"), "Row 2, column 2, empty");
     window.type_text("2");

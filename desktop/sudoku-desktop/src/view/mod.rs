@@ -24,6 +24,8 @@ pub fn cell_key(cell: CellIndex) -> String {
 
 pub fn root(state: &State, cx: &mut Cx<State>) -> El {
     let colors = palette(cx.system_dark());
+    // Cells opt back in; see `panel::press` for the other controls.
+    cx.keyboard_focus_only();
     cx.focus_ring(2.0, 2.0, colors.pencil);
     let (width, height) = cx.window_size();
     let room = (width - 2.0 * PADDING - GAP - PANEL_WIDTH)

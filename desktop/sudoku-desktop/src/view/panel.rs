@@ -10,6 +10,8 @@ use crate::{
 
 const GAP: f32 = 8.0;
 const CONTROL_HEIGHT: f32 = 44.0;
+/// Room for two lines, so the controls below stay put.
+const MESSAGE_HEIGHT: f32 = 64.0;
 const RADIUS: f32 = 8.0;
 const DISABLED_OPACITY: f32 = 0.45;
 const PREVIEW_HEIGHT: f32 = 130.0;
@@ -20,22 +22,23 @@ pub fn panel(state: &State, width: f32, colors: &Palette) -> El {
     let tools = [
         toggle("notes", "Notes", game.notes_mode(), half, colors)
             .description("Shortcut: N")
-            .on_press(State::toggle_notes),
+            .on_press(press(State::toggle_notes)),
         toggle("check", "Check", game.check(), half, colors)
             .description("Marks and counts mistakes")
-            .on_press(State::toggle_check),
+            .on_press(press(State::toggle_check)),
     ];
     let edits = if game.completed() {
-        vec![button("restart", "Play again", width, colors).on_press(State::restart)]
+        vec![button("restart", "Play again", width, colors).on_press(press(State::restart))]
     } else {
         vec![
-            available(button("undo", "Undo", half, colors), game.can_undo()).on_press(State::undo),
-            button("erase", "Erase", half, colors).on_press(State::erase),
+            available(button("undo", "Undo", half, colors), game.can_undo())
+                .on_press(press(State::undo)),
+            button("erase", "Erase", half, colors).on_press(press(State::erase)),
         ]
     };
     let images = [
-        button("open-image", "Open image…", half, colors).on_press(State::open_image),
-        button("paste-image", "Paste image", half, colors).on_press(State::paste_image),
+        button("open-image", "Open image…", half, colors).on_press(press(State::open_image)),
+        button("paste-image", "Paste image", half, colors).on_press(press(State::paste_image)),
     ];
     col()
         .key("panel")
@@ -48,13 +51,24 @@ pub fn panel(state: &State, width: f32, colors: &Palette) -> El {
         .child(preview(&state.photo, width, colors))
 }
 
+/// A mouse click on a control clears focus, so hand the keyboard back to the board. A control
+/// pressed from the keyboard keeps its focus.
+fn press(action: impl Fn(&mut State, &mut Tx) + 'static) -> impl Fn(&mut State, &mut Tx) + 'static {
+    move |state, tx| {
+        action(state, tx);
+        if tx.focused().is_none() {
+            state.focus_board(false, tx);
+        }
+    }
+}
+
 fn message(state: &State, colors: &Palette) -> El {
     let (fill, color) = if state.game.completed() {
         (colors.completed_soft, colors.completed)
     } else {
         (colors.card, colors.ink)
     };
-    el().min_h(56.0)
+    el().min_h(MESSAGE_HEIGHT)
         .px(12.0)
         .py(GAP)
         .items_center()
@@ -86,7 +100,7 @@ fn keypad(state: &State, width: f32, colors: &Palette) -> El {
             available(key, !locked)
                 .label(format!("{verb} {}, {left} left", value.get()))
                 .gap(GAP)
-                .on_press(move |state: &mut State, tx: &mut Tx| state.enter(value, tx))
+                .on_press(press(move |state, tx| state.enter(value, tx)))
                 .child(
                     text(value.get().to_string())
                         .font(theme::TITLE.mono())
