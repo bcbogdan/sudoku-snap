@@ -11,3 +11,10 @@ sudoku-core.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.rune.bundle]
+name = "Sudoku"
+id = "app.sudoku.trial"
+category = "public.app-category.puzzle-games"
+# The font licence must travel with the fonts.
+resources = ["../../public/fonts/OFL.txt"]

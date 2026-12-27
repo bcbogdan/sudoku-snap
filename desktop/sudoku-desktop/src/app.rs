@@ -241,7 +241,7 @@ pub fn app() -> App<State> {
         scenes: view::SCENES,
         ..AppSpec::new("Sudoku", (980.0, 720.0), State::new, view::root)
     })
-    .app_id("nz.sudoku.desktop-trial")
+    .app_id("app.sudoku.trial")
     .on_focus(State::on_focus)
     .on_power(State::on_power)
 }
