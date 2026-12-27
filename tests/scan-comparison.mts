@@ -1,15 +1,20 @@
 // Compares the browser scanner with crates/sudoku-scan on identical pixels, cell by cell.
 // Accuracy is reported, not asserted. Images and results stay on this machine.
 //
-//   npx tsx tests/scan-comparison.mts [report.json]
-//   npx tsx tests/scan-comparison.mts --manifest m.json --labels l.json [--split dev] [report.json]
+// The repository's fixtures:
+//   npx tsx tests/scan-comparison.mts [--report report.json]
+// Any folder of photos, in the format described in scan-comparison-cases.ts:
+//   npx tsx tests/scan-comparison.mts --labels photos/labels.json --negatives photos/negatives \
+//     --report report.json
+//
+// --upright turns sideways photos first, --only-new skips the slower browser scanner.
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { scoreBoard } from './ocr-evaluation-metrics';
-import { fixtureCases, folderCases, type ScanCase } from './scan-comparison-cases';
+import { fixtureCases, photoCases, type ScanCase } from './scan-comparison-cases';
 import { serveReader } from './support/browser-reader';
 
 interface Scan {
@@ -18,21 +23,22 @@ interface Scan {
   error: string | null;
   milliseconds: number;
   addedKilobytes: number | null;
+  quarterTurns?: number;
+  confidence?: number[];
 }
 
-const { values: options, positionals } = parseArgs({
-  allowPositionals: true,
+const { values: options } = parseArgs({
   options: {
-    manifest: { type: 'string' },
     labels: { type: 'string' },
-    split: { type: 'string' },
+    negatives: { type: 'string' },
+    report: { type: 'string' },
+    upright: { type: 'boolean' },
     'only-new': { type: 'boolean' },
   },
 });
-if (Boolean(options.manifest) !== Boolean(options.labels))
-  throw new Error('Pass --manifest and --labels together.');
-const cases = options.manifest
-  ? await folderCases(options.manifest, options.labels!, options.split)
+if (options.negatives && !options.labels) throw new Error('--negatives needs --labels.');
+const cases = options.labels
+  ? await photoCases(options.labels, options.negatives)
   : await fixtureCases();
 
 execFileSync(
@@ -65,36 +71,44 @@ try {
 }
 
 printTable();
-if (positionals[0])
+if (options.report)
   await writeFile(
-    positionals[0],
+    options.report,
     `${JSON.stringify(
       {
         commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         measuredAt: new Date().toISOString(),
-        results: results.map(({ file, ...result }) => result),
+        upright: Boolean(options.upright),
+        photos: results.map(({ file, current, next, ...item }) => ({
+          ...item,
+          current: current && { ...current, score: summarize(item.expected, current) },
+          new: { ...next, score: summarize(item.expected, next) },
+        })),
       },
       null,
       2,
     )}\n`,
   );
 
-/** The case as an upright PNG, so that both scanners start from the same decoded pixels. */
+/** The case as a PNG, so that both scanners start from the same decoded pixels. */
 async function decode(browser: Browser, item: ScanCase): Promise<Buffer> {
   const page = await browser.newPage();
   try {
     await page.goto(reader.url);
     const source = item.file ? (await readFile(item.file)).toString('base64') : null;
     const png = await page.evaluate(
-      async ({ source, variant }) => {
+      async ({ source, variant, turns }) => {
         const bytes = source && Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
         const bitmap = bytes ? await createImageBitmap(new Blob([bytes])) : null;
-        const canvas = new OffscreenCanvas(bitmap?.width ?? 900, bitmap?.height ?? 900);
+        const size = [bitmap?.width ?? 900, bitmap?.height ?? 900];
+        if (turns % 2) size.reverse();
+        const canvas = new OffscreenCanvas(size[0], size[1]);
         const context = canvas.getContext('2d')!;
         context.fillStyle = 'white';
         context.fillRect(0, 0, canvas.width, canvas.height);
         if (bitmap) {
           context.translate(canvas.width / 2, canvas.height / 2);
+          context.rotate((turns * Math.PI) / 2);
           if (variant === 'rotate-2') context.rotate((2 * Math.PI) / 180);
           if (variant === 'blur-1') context.filter = 'blur(1px)';
           context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
@@ -113,7 +127,7 @@ async function decode(browser: Browser, item: ScanCase): Promise<Buffer> {
         });
         return url.slice(url.indexOf(',') + 1);
       },
-      { source, variant: item.variant },
+      { source, variant: item.variant, turns: options.upright ? (item.quarterTurns ?? 0) : 0 },
     );
     return Buffer.from(png, 'base64');
   } finally {

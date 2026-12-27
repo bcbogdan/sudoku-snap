@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fixtureCases, folderCases } from './scan-comparison-cases';
+import { fixtureCases, photoCases } from './scan-comparison-cases';
 
-const rows = ['123456789', ...Array<string>(8).fill('000000000')];
-const digits = rows.join('').split('').map(Number);
+const clues = '123456789'.padEnd(81, '0');
 
-async function folder(manifest: unknown, labels: unknown) {
-  const directory = await mkdtemp(path.join(tmpdir(), 'scan-cases-'));
-  const files = [path.join(directory, 'manifest.json'), path.join(directory, 'labels.json')];
-  await writeFile(files[0], JSON.stringify(manifest));
-  await writeFile(files[1], JSON.stringify(labels));
-  return { directory, read: (split?: string) => folderCases(files[0], files[1], split) };
+async function withPhotos(
+  labels: Record<string, object>,
+  negatives: string[],
+  check: (labelsFile: string, negatives: string) => Promise<void>,
+) {
+  const folder = await mkdtemp(path.join(tmpdir(), 'scan-cases-'));
+  try {
+    await mkdir(path.join(folder, 'negatives'));
+    for (const name of negatives) await writeFile(path.join(folder, 'negatives', name), '');
+    await writeFile(path.join(folder, 'labels.json'), JSON.stringify({ labels }));
+    await check(path.join(folder, 'labels.json'), path.join(folder, 'negatives'));
+  } finally {
+    await rm(folder, { recursive: true });
+  }
 }
 
 test('the fixture set matches the original evaluation', async () => {
@@ -22,47 +29,35 @@ test('the fixture set matches the original evaluation', async () => {
   assert.equal(cases.filter(({ expected }) => expected === null).length, 2);
 });
 
-test('labels may be rows, text, numbers, wrapped or a refusal', async () => {
-  const { directory, read } = await folder(
-    ['rows.jpg', 'text.jpg', 'numbers.jpg', 'nested.jpg', 'refuse.jpg'],
+test('photos and negatives count once, whatever copies exist', async () => {
+  await withPhotos(
     {
-      'rows.jpg': rows,
-      'text.jpg': rows.join(''),
-      'numbers.jpg': { digits },
-      'nested.jpg': { board: rows.map((row) => row.split('').map(Number)) },
-      'refuse.jpg': null,
+      'a/one.jpg': { clues, kind: 'clues only', clockwiseQuarterTurnsToUpright: 3 },
+      'a/one-2000px.jpg': { clues },
+      'a/two-crop.jpg': { clues },
+    },
+    ['board-2000px.jpg', 'board.jpg', 'page-crop.png', 'notes.txt'],
+    async (labelsFile, negatives) => {
+      const cases = await photoCases(labelsFile, negatives);
+      assert.deepEqual(
+        cases.map(({ id, group, quarterTurns }) => [id, group, quarterTurns]),
+        [
+          ['one', 'clues only', 3],
+          ['two-crop', 'puzzle', 0],
+          ['board', 'no sudoku', undefined],
+          ['page-crop', 'no sudoku', undefined],
+        ],
+      );
+      assert.equal(cases[0].file, path.join(path.dirname(labelsFile), 'a/one.jpg'));
+      assert.deepEqual(cases[0].expected?.slice(0, 10), [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+      assert.equal(cases[2].expected, null);
+      assert.equal((await photoCases(labelsFile)).length, 2);
     },
   );
-  const cases = await read();
-  assert.equal(cases[0].file, path.join(directory, 'rows.jpg'));
-  assert.deepEqual(
-    cases.map(({ expected }) => expected),
-    [digits, digits, digits, digits, null],
-  );
 });
 
-test('entries and labels in arrays are matched by ID', async () => {
-  const { read } = await folder(
-    { images: [{ id: 'a', file: 'images/1.jpg', category: 'shadow' }] },
-    { labels: [{ id: 'a', rows }] },
-  );
-  const [found] = await read();
-  assert.deepEqual([found.id, found.group, found.expected], ['a', 'shadow', digits]);
-});
-
-test('a split must be chosen, and only its entries are used', async () => {
-  const { read } = await folder(
-    [
-      { id: 'a', file: '1.jpg', split: 'dev' },
-      { id: 'b', file: '2.jpg', split: 'holdout' },
-    ],
-    { a: rows },
-  );
-  await assert.rejects(read(), /Choose one split/);
-  await assert.rejects(read('test'), /no "test" split/);
-  assert.deepEqual(
-    (await read('dev')).map(({ id }) => id),
-    ['a'],
-  );
-  await assert.rejects(read('holdout'), /No label for b/);
+test('an incomplete label is an error', async () => {
+  await withPhotos({ 'a.jpg': { clues: '123' } }, [], async (labelsFile) => {
+    await assert.rejects(photoCases(labelsFile), /a\.jpg needs a label of 81 digits/);
+  });
 });

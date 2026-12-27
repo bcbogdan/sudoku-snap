@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseRows } from './ocr-evaluation-metrics';
 
@@ -10,6 +10,8 @@ export interface ScanCase {
   variant: 'identity' | 'rotate-2' | 'blur-1' | 'blank' | 'text-only';
   /** Null when a scanner must refuse the image. */
   expected: number[] | null;
+  /** Clockwise turns that put the digits upright. */
+  quarterTurns?: number;
 }
 
 const fixtures = path.resolve('tests/fixtures');
@@ -52,80 +54,54 @@ export async function fixtureCases(): Promise<ScanCase[]> {
   ];
 }
 
-type Entry = Record<string, unknown>;
+interface Label {
+  /** 81 digits, row by row with the digits upright, 0 for an empty cell. */
+  clues: string;
+  kind?: string;
+  /** After the Exif orientation has been applied. */
+  clockwiseQuarterTurnsToUpright?: number;
+}
 
-const text = (entry: Entry, ...names: string[]) => {
-  const name = names.find((name) => typeof entry[name] === 'string');
-  return name === undefined ? undefined : (entry[name] as string);
-};
+const isImage = (file: string) => /\.(jpe?g|png|webp)$/i.test(file);
+
+/** Names a photo without the suffix of its reduced or cropped copies. */
+const photoName = (file: string) => file.replace(/-(\d+px|crop)(?=\.\w+$)/, '');
 
 /**
- * Reads a folder of images described by a manifest and a labels file.
- *
- * Manifest: an array, `{ "images": [...] }`, or an object keyed by ID. An entry is a file
- * name or `{ id?, file, split?, group? }`. Labels: an array of `{ id | file, ... }`, or an
- * object keyed by ID or file name. A label is nine strings of nine digits, one 81-digit
- * string, or 81 numbers, 0 meaning empty; or null when the image must be refused. It may be
- * wrapped as `{ "rows" | "digits" | "board" | "cells" | "expected": ... }`.
+ * Photos listed in a labels file, `{ "labels": { "<path>": Label } }` with paths relative to
+ * that file, and optionally a folder of images without a 9x9 Sudoku. Copies of a photo named
+ * `-2000px` or `-crop` are left out, so that every photo counts once.
  */
-export async function folderCases(
-  manifestFile: string,
-  labelsFile: string,
-  split?: string,
-): Promise<ScanCase[]> {
-  const folder = path.dirname(path.resolve(manifestFile));
-  const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
-  const entries = listed(manifest).map(([key, value]): Entry =>
-    typeof value === 'string' ? { file: value } : { id: key, ...(value as Entry) },
+export async function photoCases(labelsFile: string, negatives?: string): Promise<ScanCase[]> {
+  const folder = path.dirname(path.resolve(labelsFile));
+  const { labels }: { labels: Record<string, Label> } = JSON.parse(
+    await readFile(labelsFile, 'utf8'),
   );
-  const splits = [...new Set(entries.map((entry) => entry.split).filter(Boolean))];
-  // A held-out split must never be opened by accident.
-  if (splits.length > 1 && !split)
-    throw new Error(`Choose one split with --split: ${splits.join(', ')}.`);
-  if (split && !splits.includes(split)) throw new Error(`The manifest has no "${split}" split.`);
-
-  const labels = new Map<string, unknown>();
-  for (const [key, value] of listed(JSON.parse(await readFile(labelsFile, 'utf8')))) {
-    const entry = value as Entry | null;
-    const name = key ?? text(entry ?? {}, 'id', 'file', 'filename', 'path');
-    if (name !== undefined) labels.set(name, value);
-  }
-  return entries
-    .filter((entry) => !split || entry.split === split)
-    .map((entry) => {
-      const file = text(entry, 'file', 'filename', 'path');
-      if (!file) throw new Error(`Manifest entry without a file: ${JSON.stringify(entry)}`);
-      const id = text(entry, 'id') ?? file;
-      const key = [id, file, path.basename(file)].find((key) => labels.has(key));
-      if (key === undefined) throw new Error(`No label for ${id}.`);
+  const puzzles = Object.entries(labels)
+    .filter(([file]) => photoName(file) === file || !(photoName(file) in labels))
+    .map(([file, label]): ScanCase => {
+      if (!/^\d{81}$/.test(label.clues)) throw new Error(`${file} needs a label of 81 digits.`);
       return {
-        id,
-        group: text(entry, 'group', 'category') ?? 'external',
-        file: path.resolve(folder, file),
+        id: path.parse(file).name,
+        group: label.kind ?? 'puzzle',
+        file: path.join(folder, file),
         variant: 'identity',
-        expected: parseLabel(labels.get(key), id),
+        expected: Array.from(label.clues, Number),
+        quarterTurns: label.clockwiseQuarterTurnsToUpright ?? 0,
       };
     });
-}
-
-function listed(value: unknown): [string | undefined, unknown][] {
-  if (Array.isArray(value)) return value.map((item) => [undefined, item]);
-  const { images, labels } = value as Entry;
-  const inner = images ?? labels;
-  return inner ? listed(inner) : Object.entries(value as Entry);
-}
-
-function parseLabel(label: unknown, id: string): number[] | null {
-  if (label === null) return null;
-  if (typeof label === 'string') return parseRows(label.match(/.{1,9}/g) ?? []);
-  if (Array.isArray(label)) {
-    if (typeof label[0] === 'string') return parseRows(label);
-    const digits = label.flat().map((digit) => digit ?? 0);
-    return parseRows((digits.join('').match(/.{1,9}/g) ?? []) as string[]);
-  }
-  const wrapped = ['rows', 'digits', 'board', 'cells', 'expected'].find(
-    (name) => name in (label as Entry),
-  );
-  if (!wrapped) throw new Error(`Cannot read the label of ${id}.`);
-  return parseLabel((label as Entry)[wrapped], id);
+  if (!negatives) return puzzles;
+  const names = (await readdir(negatives)).filter(isImage).sort();
+  return [
+    ...puzzles,
+    ...names
+      .filter((name) => photoName(name) === name || !names.includes(photoName(name)))
+      .map((name): ScanCase => ({
+        id: path.parse(name).name,
+        group: 'no sudoku',
+        file: path.resolve(negatives, name),
+        variant: 'identity',
+        expected: null,
+      })),
+  ];
 }
