@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyMove, applyUndo, type Attempt, type Puzzle } from '../lib/attempts';
+import { usesTypeScriptEngine } from '../lib/core';
 import { getGameEngine } from '../lib/game-engine';
 import {
   getAttempt,
@@ -258,7 +259,8 @@ test('same-revision durable replacement invalidates the resident; concurrent sta
   await seedCurrent(puzzle, source);
   const stale = (await getAttempt(source.id))!;
   const replacement = structuredClone(source);
-  replacement.moves[0].position.notes[1] = [8];
+  replacement.moves[0].value = 2;
+  replacement.moves[0].position.board[cell] = 2;
   await seedCurrent(puzzle, replacement);
   const results = await Promise.allSettled([
     recordMove(stale, cell, 2, true, false),
@@ -318,9 +320,9 @@ test('failed append discards preparation and atomically rolls back header/move/s
     const candidate = prepare(...args);
     return {
       ...candidate,
-      commit() {
+      commit(historyId) {
         accepted++;
-        candidate.commit();
+        candidate.commit(historyId);
       },
       discard() {
         discarded++;
@@ -360,8 +362,8 @@ test('postcommit acceptance failure reloads committed data once, without replay'
     const candidate = prepare(...args);
     return {
       ...candidate,
-      commit() {
-        candidate.commit();
+      commit(historyId) {
+        candidate.commit(historyId);
         throw new Error('Injected acceptance failure');
       },
       discard() {
@@ -456,4 +458,16 @@ test('cold reconstruction rejects missing or noncontiguous durable move records 
   repair.close();
   await assert.rejects(getAttempt(source.id), /out of order/);
   await assert.rejects(listAttempts(source.puzzleId), /out of order/);
+});
+
+test('an attempt whose moves contradict each other stays readable but cannot be continued', async (t) => {
+  if (usesTypeScriptEngine) return t.skip('Only the Rust core validates history.');
+  const source = makeAttempt(2, 420);
+  source.moves[0].position.notes[1] = [8];
+  await seedCurrent(makePuzzle(420), source);
+  const loaded = (await getAttempt(source.id))!;
+  assert.deepEqual(loaded, source);
+  const before = await raw(source.id);
+  await assert.rejects(recordMove(loaded, cell, 2, true, false), /cannot be continued/);
+  assert.deepEqual(await raw(source.id), before);
 });

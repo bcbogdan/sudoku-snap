@@ -53,21 +53,24 @@ precedes page composition changes; see the [implementation progress](docs/design
 
 ## Architecture
 
-The web app still runs the TypeScript engine described below. A shared Rust core in
-`crates/sudoku-core` is being introduced for web and desktop; see the
-[multiplatform plan](docs/multiplatform-plan.md). `npm run test:core-parity` compares both
-engines and needs the Rust toolchain.
+Game rules, history and solving live in a Rust core, `crates/sudoku-core`, shared with the
+planned desktop app; see the [multiplatform plan](docs/multiplatform-plan.md).
+`crates/sudoku-wasm` exposes it to the browser. Its compiled output is committed in
+`lib/core-wasm`, so running or deploying the web app needs no Rust toolchain.
 
-Building or running the web app needs no Rust toolchain, generated
-game bindings or engine-selection environment variable is needed. OpenCV and
-Tesseract still use their third-party Wasm runtimes for local OCR; these are not
-game engines and remain served from `public/vendor`.
+After changing either crate, run `npm run build:wasm`. It needs the toolchain in
+`rust-toolchain.toml` and a matching `wasm-bindgen-cli`; CI fails if the output is stale.
+
+The previous TypeScript engine remains for now as a fallback: build with
+`NEXT_PUBLIC_SUDOKU_ENGINE=typescript`. Both engines read and write the same saved games.
+
+OpenCV and Tesseract use their own Wasm runtimes for local OCR, served from `public/vendor`.
 
 See [the engine/storage contract](docs/web-core-rollout.md) and
 [validation and performance](docs/core-correctness-performance.md).
 
-Development focuses on the web app. The native iOS app and Rust implementation
-have been removed; see [retirement scope](docs/rust-retirement.md).
+The earlier native iOS app has been removed; see
+[retirement scope](docs/rust-retirement.md).
 
 ## Vercel
 

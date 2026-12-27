@@ -1,3 +1,12 @@
 [workspace]
-members = ["crates/sudoku-core"]
+members = ["crates/sudoku-core", "crates/sudoku-wasm"]
 resolver = "3"
+
+# Sudoku rules are cheap; download size matters more than peak speed.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

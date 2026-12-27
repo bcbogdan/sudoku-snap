@@ -14,6 +14,12 @@ concurrency:
 
 jobs:
   web:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [rust, typescript]
+    env:
+      NEXT_PUBLIC_SUDOKU_ENGINE: ${{ matrix.engine }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-results
+          name: browser-results-${{ matrix.engine }}
           path: test-results/
 
   core:
@@ -51,5 +57,5 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: npm ci
-      - run: npm run test:core-parity
+      - run: cargo install wasm-bindgen-cli --version 0.2.104 --locked
+      - run: npm run build:wasm -- --check

@@ -12,7 +12,7 @@ test('timer-only external commits and stale attempt revisions are respected', as
   await page.goto(puzzleShareURL('http://127.0.0.1:3187', clues, 'Concurrent engine'));
   await page.getByRole('button', { name: 'Confirm clues & play' }).click();
   await expect(page.getByRole('button', { name: 'Move history', exact: true })).toBeVisible();
-  expect(engineRequests).toEqual([]);
+  expect(engineRequests.length > 0).toBe(process.env.NEXT_PUBLIC_SUDOKU_ENGINE !== 'typescript');
   await page.locator('#cell-0').click();
   await page.keyboard.press('8');
   await expect(page.locator('#cell-0')).toHaveAttribute('data-value', '8');
@@ -87,7 +87,7 @@ test('timer-only external commits and stale attempt revisions are respected', as
   await page.reload();
   await expect(page.locator('#cell-0')).toHaveAttribute('data-value', '8');
   await expect(page.locator('#cell-1')).toHaveAttribute('data-value', '5');
-  expect(engineRequests).toEqual([]);
+  expect(engineRequests.length > 0).toBe(process.env.NEXT_PUBLIC_SUDOKU_ENGINE !== 'typescript');
 });
 
 test('aborted move is not published and the next command uses committed state', async ({
@@ -161,4 +161,19 @@ test('erasing an empty cell completes without rewriting its full history', async
   await page.reload();
   await page.getByRole('button', { name: 'Move history', exact: true }).click();
   await expect(page.getByText('Move 0 of 0', { exact: false })).toBeVisible();
+});
+
+test('a failed engine download is explained and the next try succeeds', async ({ page }) => {
+  test.skip(process.env.NEXT_PUBLIC_SUDOKU_ENGINE === 'typescript', 'Nothing to download.');
+  await page.route('**/*.wasm', (route) => route.abort());
+  await page.goto(puzzleShareURL('http://127.0.0.1:3187', clues, 'Offline engine'));
+  const play = page.getByRole('button', { name: 'Confirm clues & play' });
+  await play.click();
+  await expect(page.getByText('Could not load the game.')).toBeVisible();
+  await page.unroute('**/*.wasm');
+  await play.click();
+  await expect(page.getByRole('button', { name: 'Move history', exact: true })).toBeVisible();
+  await page.locator('#cell-0').click();
+  await page.keyboard.press('8');
+  await expect(page.locator('#cell-0')).toHaveAttribute('data-value', '8');
 });

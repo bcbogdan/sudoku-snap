@@ -1,6 +1,6 @@
-import { solve, type Board } from './sudoku';
+import { solveBoard, type Solved as Result } from './core';
+import type { Board } from './sudoku';
 
-type Result = ReturnType<typeof solve>;
 const cache = new Map<string, Promise<Result>>();
 let worker: Worker | undefined;
 let sequence = 0;
@@ -10,12 +10,16 @@ const pending = new Map<
 >();
 
 function compute(clues: Board): Promise<Result> {
-  if (typeof window === 'undefined') return Promise.resolve(solve(clues));
+  if (typeof window === 'undefined') return solveBoard(clues);
   if (!worker) {
     worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (event: MessageEvent<{ id: number; result: Result }>) => {
-      pending.get(event.data.id)?.resolve(event.data.result);
+    worker.onmessage = (
+      event: MessageEvent<{ id: number; result: Result } | { id: number; error: string }>,
+    ) => {
+      const request = pending.get(event.data.id);
       pending.delete(event.data.id);
+      if ('error' in event.data) request?.reject(new Error(event.data.error));
+      else request?.resolve(event.data.result);
     };
     const fail = () => {
       for (const request of pending.values())

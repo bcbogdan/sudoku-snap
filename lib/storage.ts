@@ -468,7 +468,7 @@ export async function recordMove(
               timer.onsuccess = () => {
                 try {
                   const merged = mergeTimer(current, timer.result as TimerRecord | undefined);
-                  const prepared = engine.prepare(puzzle, merged, solution, {
+                  const prepared = engine.prepare(puzzle, merged, header.historyId, solution, {
                     cell,
                     value,
                     note,
@@ -481,7 +481,7 @@ export async function recordMove(
                   const lifecycle = {
                     commit() {
                       try {
-                        prepared.commit();
+                        prepared.commit((saved?.header ?? header).historyId);
                         rememberAttempt(saved?.header ?? header, saved?.attempt ?? current);
                       } catch (error) {
                         forgetAttempt(current.id);

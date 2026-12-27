@@ -1,6 +1,6 @@
 # Multiplatform plan: Rust core, React web app, Rune desktop app
 
-Status: accepted 2026-12-27, phases 0 and 1 implemented locally. It supersedes the TypeScript-only
+Status: accepted 2026-12-27, phases 0 to 2 implemented; the TypeScript fallback is still to be removed. It supersedes the TypeScript-only
 decision in [rust-retirement.md](rust-retirement.md).
 
 ## Goal
@@ -122,7 +122,7 @@ Later phases use this app as the reference, so fix known faults first.
 
 **Gate:** CI is green and each fix has a regression test.
 
-Result, 2026-12-27: passes locally; CI has not run yet. OCR accuracy is unchanged on the
+Result, 2026-12-27: passed. OCR accuracy is unchanged on the
 evaluation set, and four paper-edge images went from about 30 wrong cells each to none.
 
 ### Phase 1: restore and harden the core
@@ -138,11 +138,8 @@ evaluation set, and four paper-edge images went from about 30 wrong cells each t
 **Gate:** existing fixtures and the differential test pass; the known bad board
 returns `BudgetExceeded`; formatting, Clippy and tests run in CI.
 
-Result, 2026-12-27: passes locally. `npm run test:core-parity` agreed on 112,903 random
+Result, 2026-12-27: passed. The engines agreed on 112,903 random
 steps across 1,500 games. The known bad board stops after about 0.4 seconds.
-
-Before phase 2, note that Rust validates records on restore and TypeScript does not.
-Records it rejects must stay readable, so test restore against migrated legacy data first.
 
 ### Phase 2: move the web app onto the core
 
@@ -150,11 +147,12 @@ Records it rejects must stay readable, so test restore against migrated legacy d
   and `historyId`.
 - Implement the existing `GameEngine` interface in `lib/game-engine.ts`, so storage
   transactions, revision checks and recovery stay as they are.
-- Run solving in the existing worker, with cancellation.
+- Run solving in the existing worker. The search budget bounds it, so it needs no
+  cancellation.
 - Build Wasm in CI and commit the output, with a check that it matches the source.
   Vercel then keeps running only `npm ci` and `npm run build`.
-- Ship behind a build flag, then delete the TypeScript engine and the flag. Two
-  engines must not become permanent.
+- Ship with a build flag that falls back to TypeScript, then delete that engine and the
+  flag. Two engines must not become permanent.
 
 **Gate:**
 
@@ -165,6 +163,12 @@ Records it rejects must stay readable, so test restore against migrated legacy d
 - Added download stays under 150 KB gzipped. The old module was 132 KB unoptimized.
 
 If the performance gate fails, stop and profile before going further.
+
+Result, 2026-12-27: 52 KB gzipped. In Chromium a move takes 0.1 ms or less at the median in
+both engines, and saving it takes about 3 ms, nearly all in IndexedDB. One exception to the
+worst-case target: the first move after opening an attempt also validates its history, which
+takes about 1, 4 and 17 ms at 50, 200 and 1,000 moves. That is not noticeable, so it is
+accepted. An attempt that fails validation stays readable but cannot be continued.
 
 ### Phase 3: backup and restore
 

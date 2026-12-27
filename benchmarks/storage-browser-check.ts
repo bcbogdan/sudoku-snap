@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
 import { makeAttempt, makePuzzle, cell, solution } from './data';
@@ -12,6 +13,7 @@ async function main() {
       write: false,
       format: 'esm',
       platform: 'browser',
+      define: { 'process.env.NEXT_PUBLIC_SUDOKU_ENGINE': '"rust"' },
     }),
     build({
       entryPoints: ['lib/solver.worker.ts'],
@@ -19,8 +21,10 @@ async function main() {
       write: false,
       format: 'esm',
       platform: 'browser',
+      define: { 'process.env.NEXT_PUBLIC_SUDOKU_ENGINE': '"rust"' },
     }),
   ]);
+  const wasm = await readFile('lib/core-wasm/sudoku_wasm_bg.wasm');
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext();
@@ -31,6 +35,8 @@ async function main() {
           contentType: 'text/javascript',
           body: (pathname === '/storage.js' ? storage : worker).outputFiles[0].text,
         });
+      if (pathname.endsWith('.wasm'))
+        return route.fulfill({ contentType: 'application/wasm', body: wasm });
       return route.fulfill({
         contentType: 'text/html',
         body: '<title>Storage correctness</title>',

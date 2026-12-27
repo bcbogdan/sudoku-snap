@@ -1,5 +1,11 @@
-import { solve, type Board } from './sudoku';
+import { solveBoard } from './core';
+import type { Board } from './sudoku';
 
-self.onmessage = (event: MessageEvent<{ id: number; clues: Board }>) => {
-  self.postMessage({ id: event.data.id, result: solve(event.data.clues) });
+self.onmessage = async (event: MessageEvent<{ id: number; clues: Board }>) => {
+  const { id, clues } = event.data;
+  try {
+    self.postMessage({ id, result: await solveBoard(clues) });
+  } catch (error) {
+    self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+  }
 };
