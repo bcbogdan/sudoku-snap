@@ -37,15 +37,15 @@ Parent milestone request: notify immediately when the independent six-screen ari
 
 Complete: `docs/ui-screen-review-round-1.md`. New rendered evidence includes 48 main captures, 48 actual 200% zoom checks, keyboard/edge navigation and 14 axe checks (zero reported violations; incompletes explicitly documented). See report for precise scope and platform limits.
 
-| Screen | Initial score | Round 1 findings |
-| --- | ---: | --- |
-| Library | 9 | F1: unavailable link falsely displays empty collection. |
-| Create | 10 | No demonstrated defect in bounded tested scope. |
-| Review | 9.5 | F2: Close share fallback loses focus. |
-| Play | 9.5 | F2. |
-| History | 9.5 | F2. |
-| Detail | 9 | F2; F3: valid long title unnecessarily narrow. |
-| **Arithmetic mean** | **9.416666…** | **9.5 milestone not yet reached.** |
+| Screen              | Initial score | Round 1 findings                                        |
+| ------------------- | ------------: | ------------------------------------------------------- |
+| Library             |             9 | F1: unavailable link falsely displays empty collection. |
+| Create              |            10 | No demonstrated defect in bounded tested scope.         |
+| Review              |           9.5 | F2: Close share fallback loses focus.                   |
+| Play                |           9.5 | F2.                                                     |
+| History             |           9.5 | F2.                                                     |
+| Detail              |             9 | F2; F3: valid long title unnecessarily narrow.          |
+| **Arithmetic mean** | **9.416666…** | **9.5 milestone not yet reached.**                      |
 
 All three evidenced findings passed to separate fixer with the report's precise acceptance criteria. Reviewer paused during implementation/testing; fixer may sync only changed UI files into the isolated server copy. No UI source changes by coordinator.
 
@@ -63,11 +63,11 @@ Browser verification history:
 
 Separate fixer report: `docs/ui-screen-fixes-round-1.md`.
 
-| Before | After | Why |
-| --- | --- | --- |
-| Missing local puzzle link displayed unqueried, empty library arrays. | Load the actual library and show an unavailable-link explanation/recovery. | Avoid the false appearance of lost saved puzzles. |
-| Closing the denied-clipboard fallback left focus on body. | Forward a Share-trigger ref and restore focus on dismissal. | Keep keyboard context and visible focus. |
-| Valid 80-character detail title wrapped into ten narrow lines. | Single-column overview below 600px, retaining preview and full-size Rename. | Use available width without truncation or smaller text. |
+| Before                                                               | After                                                                       | Why                                                     |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Missing local puzzle link displayed unqueried, empty library arrays. | Load the actual library and show an unavailable-link explanation/recovery.  | Avoid the false appearance of lost saved puzzles.       |
+| Closing the denied-clipboard fallback left focus on body.            | Forward a Share-trigger ref and restore focus on dismissal.                 | Keep keyboard context and visible focus.                |
+| Valid 80-character detail title wrapped into ten narrow lines.       | Single-column overview below 600px, retaining preview and full-size Rename. | Use available width without truncation or smaller text. |
 
 Production files: `app/SudokuApp.tsx`, `app/components/PuzzleActions.tsx`, `app/components/PuzzleDetail.css`, `app/styles/presentation.css`. Regression files: `tests/ui-review.config.ts`, new `tests/ui-screen-fixes-round-1.spec.ts` (12 cases). Only four changed app files synced to isolated server; no app-copy divergence reported.
 
@@ -77,15 +77,15 @@ Fixer verification: **49/49 UI tests passed (4.2 minutes)**, typecheck and focus
 
 Complete with the same XHIGH reviewer and unchanged rubric/acceptance criteria: `docs/ui-screen-review-round-2.md`, fresh artifacts `/tmp/opencode/ui-screen-round-2`. Coordinator paused browser jobs during review. Scores derive from new independent navigation, screenshots and measurements, not fixer's tests.
 
-| Screen | Round 1 | Round 2 |
-| --- | ---: | ---: |
-| Library | 9 | **10** |
-| Create | 10 | **10** |
-| Review | 9.5 | **10** |
-| Play | 9.5 | **10** |
-| History | 9.5 | **10** |
-| Detail | 9 | **10** |
-| **Arithmetic mean** | **9.416666…** | **10** |
+| Screen              |       Round 1 | Round 2 |
+| ------------------- | ------------: | ------: |
+| Library             |             9 |  **10** |
+| Create              |            10 |  **10** |
+| Review              |           9.5 |  **10** |
+| Play                |           9.5 |  **10** |
+| History             |           9.5 |  **10** |
+| Detail              |             9 |  **10** |
+| **Arithmetic mean** | **9.416666…** |  **10** |
 
 All F1/F2/F3 acceptance criteria independently passed; no new actionable defect demonstrated. New evidence: **48 normal screen captures**, **48 actual 200% browser-zoom checks**, **32 normal + 32 zoom Share/Close keyboard cases**, full accepted-name measurement through real Rename, unavailable/empty/recovery/filter checks, and dynamic keyboard/validation/completion/theme regressions. Fourteen fresh full-document axe scans reported zero violations, with four existing incompletes explicitly retained in the report—not represented as cleared or screen-reader certification.
 

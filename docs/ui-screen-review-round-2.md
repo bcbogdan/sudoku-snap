@@ -10,14 +10,14 @@ The mean first exceeded 9.5 after the fresh matrix, zoom, keyboard and dynamic-s
 
 Each category remains 0–2, half points allowed. **2 means no demonstrated defect across the explicitly verified scope—not credit for untested behavior.** Old values are round 1; new values come from this round's actual rendering/interaction evidence, not the fixer's reported tests.
 
-| Screen | Hierarchy / cohesion | Responsive / readability | Interaction / feedback | Keyboard / a11y | Consistency / edge states | Total / 10 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Library | 2 → 2 | 2 → 2 | 1.5 → 2 | 2 → 2 | 1.5 → 2 | **9 → 10** |
-| Create | 2 → 2 | 2 → 2 | 2 → 2 | 2 → 2 | 2 → 2 | **10 → 10** |
-| Review | 2 → 2 | 2 → 2 | 2 → 2 | 1.5 → 2 | 2 → 2 | **9.5 → 10** |
-| Play | 2 → 2 | 2 → 2 | 2 → 2 | 1.5 → 2 | 2 → 2 | **9.5 → 10** |
-| History | 2 → 2 | 2 → 2 | 2 → 2 | 1.5 → 2 | 2 → 2 | **9.5 → 10** |
-| Detail | 2 → 2 | 1.5 → 2 | 2 → 2 | 1.5 → 2 | 2 → 2 | **9 → 10** |
+| Screen  | Hierarchy / cohesion | Responsive / readability | Interaction / feedback | Keyboard / a11y | Consistency / edge states |   Total / 10 |
+| ------- | -------------------: | -----------------------: | ---------------------: | --------------: | ------------------------: | -----------: |
+| Library |                2 → 2 |                    2 → 2 |                1.5 → 2 |           2 → 2 |                   1.5 → 2 |   **9 → 10** |
+| Create  |                2 → 2 |                    2 → 2 |                  2 → 2 |           2 → 2 |                     2 → 2 |  **10 → 10** |
+| Review  |                2 → 2 |                    2 → 2 |                  2 → 2 |         1.5 → 2 |                     2 → 2 | **9.5 → 10** |
+| Play    |                2 → 2 |                    2 → 2 |                  2 → 2 |         1.5 → 2 |                     2 → 2 | **9.5 → 10** |
+| History |                2 → 2 |                    2 → 2 |                  2 → 2 |         1.5 → 2 |                     2 → 2 | **9.5 → 10** |
+| Detail  |                2 → 2 |                  1.5 → 2 |                  2 → 2 |         1.5 → 2 |                     2 → 2 |   **9 → 10** |
 
 Arithmetic: round 1 **56.5 / 6 = 9.416666…**; round 2 **(10 + 10 + 10 + 10 + 10 + 10) / 6 = 60 / 6 = 10**. All previously deducted categories now have their specific acceptance criteria verified. No threshold, category or acceptance criterion was weakened.
 
@@ -30,11 +30,11 @@ Arithmetic: round 1 **56.5 / 6 = 9.416666…**; round 2 **(10 + 10 + 10 + 10 + 1
 
 ## Finding acceptance: independently rendered results
 
-| Before | After | Why |
-| --- | --- | --- |
-| **F1 · P2:** an unavailable puzzle URL fabricated a zero-puzzle collection despite four saved puzzles. | **Fixed.** At all four requested widths, both themes, the unavailable explanation and keyboard recovery appear above the **real four-card collection**. Keyboard recovery returns to `/`, retains four cards and removes the notice. Filter membership remains **4 All / 1 In progress / 2 Completed**; changing the filter removes the stale puzzle parameter and reload retains the real membership. Truly empty storage still shows the genuine zero-puzzle state, both before and after recovery. Recovery also worked at real 200% zoom, 320 CSS px, both themes. | The screen no longer presents unqueried arrays as user data. Verified `SudokuApp.tsx:156–170,189–195,600–611,615–622`; spacing at `styles/presentation.css:320–328`. |
-| **F2 · P3:** keyboard Close link dropped focus to `body`, then Tab advanced to Theme. | **Fixed.** **32 normal-size + 32 actual-200%-zoom cases**: review/play/history/detail × four widths × both themes. Enter on Share → real Tab sequence to selectable input → Tab to Close → Enter leaves focus visibly on **Share puzzle**. `:focus-visible` is true with a **3px solid outline**; at zoom the trigger is fully in the viewport. Next Tab goes to **Remove puzzle** in review/detail and **Theme** in play/history—the trigger's ordinary order, never `body`. | Preserves action context without adding an unnecessary modal focus trap. Verified `SudokuApp.tsx:96,451,819–826` and `components/PuzzleActions.tsx:10,13,21`. Permitted copy and other focus-restoring patterns were checked separately below. |
-| **F3 · P3:** a valid 80-character name became a 124px-wide, ten-line ribbon at 320px. | **Fixed.** Saved the exact accepted 80-character name through the real Rename form in each normal-width/theme context. It uses **5/4/4 lines at 320/360/390px**, full unclamped text at unchanged **24px / 28px**. At real 200% zoom and **320 CSS px it uses five lines in both themes**, with a full-size Rename target. Preview sits above the title on phones; desktop retains the side-by-side overview. Short, ordinary, CJK/emoji names, clue count, completion badge and primary actions remain usable. | Uses the available width rather than hiding content or shrinking type. Verified `components/PuzzleDetail.css:31–45`; existing `components/PuzzleTitle.css:1–23` typography/target sizing retained. |
+| Before                                                                                                 | After                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Why                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **F1 · P2:** an unavailable puzzle URL fabricated a zero-puzzle collection despite four saved puzzles. | **Fixed.** At all four requested widths, both themes, the unavailable explanation and keyboard recovery appear above the **real four-card collection**. Keyboard recovery returns to `/`, retains four cards and removes the notice. Filter membership remains **4 All / 1 In progress / 2 Completed**; changing the filter removes the stale puzzle parameter and reload retains the real membership. Truly empty storage still shows the genuine zero-puzzle state, both before and after recovery. Recovery also worked at real 200% zoom, 320 CSS px, both themes. | The screen no longer presents unqueried arrays as user data. Verified `SudokuApp.tsx:156–170,189–195,600–611,615–622`; spacing at `styles/presentation.css:320–328`.                                                                           |
+| **F2 · P3:** keyboard Close link dropped focus to `body`, then Tab advanced to Theme.                  | **Fixed.** **32 normal-size + 32 actual-200%-zoom cases**: review/play/history/detail × four widths × both themes. Enter on Share → real Tab sequence to selectable input → Tab to Close → Enter leaves focus visibly on **Share puzzle**. `:focus-visible` is true with a **3px solid outline**; at zoom the trigger is fully in the viewport. Next Tab goes to **Remove puzzle** in review/detail and **Theme** in play/history—the trigger's ordinary order, never `body`.                                                                                          | Preserves action context without adding an unnecessary modal focus trap. Verified `SudokuApp.tsx:96,451,819–826` and `components/PuzzleActions.tsx:10,13,21`. Permitted copy and other focus-restoring patterns were checked separately below. |
+| **F3 · P3:** a valid 80-character name became a 124px-wide, ten-line ribbon at 320px.                  | **Fixed.** Saved the exact accepted 80-character name through the real Rename form in each normal-width/theme context. It uses **5/4/4 lines at 320/360/390px**, full unclamped text at unchanged **24px / 28px**. At real 200% zoom and **320 CSS px it uses five lines in both themes**, with a full-size Rename target. Preview sits above the title on phones; desktop retains the side-by-side overview. Short, ordinary, CJK/emoji names, clue count, completion badge and primary actions remain usable.                                                        | Uses the available width rather than hiding content or shrinking type. Verified `components/PuzzleDetail.css:31–45`; existing `components/PuzzleTitle.css:1–23` typography/target sizing retained.                                             |
 
 ### Reproducible acceptance evidence
 
@@ -64,16 +64,16 @@ SundayNewspaperChampionshipNovember2026QualifyingRoundSudokuCollectionVolumeTwen
 
 This is **exactly 80 UTF-16 units**. It was submitted through the input's actual limit, not injected as an oversized storage title. `results.json` stores measured text rectangles, font, line-height, clamp/overflow, preview position and Rename geometry. Title `width` is the **element width**; `viewportWidth`/`innerWidth` identify the viewport.
 
-| Viewport / mode | Light lines | Dark lines | Measured font / line-height | Acceptance |
-| --- | ---: | ---: | --- | --- |
-| 320px normal | 5 | 5 | 24px / 28px | ≤6, full name, no clamp/shrink |
-| 360px normal | 4 | 4 | 24px / 28px | Same |
-| 390px normal | 4 | 4 | 24px / 28px | Same |
-| 1280px normal desktop | 3 | 3 | 24px / 28px | Preview remains beside title |
-| 320 CSS px, actual 200% | 5 | 5 | 24px / 28px | Required zoom acceptance passed |
-| 360 CSS px, actual 200% | 5 | 5 | 24px / 28px | ≤6; headed scrollbar slightly narrows content |
-| 390 CSS px, actual 200% | 4 | 4 | 24px / 28px | Same |
-| 640 CSS px, actual 200% | 4 | 4 | 24px / 28px | Wider side-by-side overview retained |
+| Viewport / mode         | Light lines | Dark lines | Measured font / line-height | Acceptance                                    |
+| ----------------------- | ----------: | ---------: | --------------------------- | --------------------------------------------- |
+| 320px normal            |           5 |          5 | 24px / 28px                 | ≤6, full name, no clamp/shrink                |
+| 360px normal            |           4 |          4 | 24px / 28px                 | Same                                          |
+| 390px normal            |           4 |          4 | 24px / 28px                 | Same                                          |
+| 1280px normal desktop   |           3 |          3 | 24px / 28px                 | Preview remains beside title                  |
+| 320 CSS px, actual 200% |           5 |          5 | 24px / 28px                 | Required zoom acceptance passed               |
+| 360 CSS px, actual 200% |           5 |          5 | 24px / 28px                 | ≤6; headed scrollbar slightly narrows content |
+| 390 CSS px, actual 200% |           4 |          4 | 24px / 28px                 | Same                                          |
+| 640 CSS px, actual 200% |           4 |          4 | 24px / 28px                 | Wider side-by-side overview retained          |
 
 - Every checked Rename target is **44×44px**; full title is not `overflow:hidden` or line-clamped. No horizontal document overflow. The title has 236px available at normal 320px, rather than the old 124px; height is **140px, not 280px**.
 - Actual Rename also tested `J`, `Morning ritual`, and `新聞の数独・秋の大会 👩🏽‍💻 家族と挑戦する週末のパズル` at **all four normal widths/both themes**. Full text and unchanged typography/targets are asserted; mobile preview-above and desktop preview-beside positions are measured.
@@ -93,16 +93,16 @@ This is **exactly 80 UTF-16 units**. It was submitted through the input's actual
 
 `regressions.mts` adds **26 fresh captures** at **320×740, light/dark, normal motion**. `regressions.json` records state text, focus and geometry:
 
-| State / interaction | Fresh result |
-| --- | --- |
-| Create chooser focus, non-image input, clipboard failure | Visible file-control focus and readable errors; manual-entry route remains available. No OCR invocation. |
-| Blank, one-clue, contradictory review | Actual keyboard Enter on an enabled/focused Confirm produces the correct **focused, fully visible alert**; singular copy correct. All three cases pass in both themes. |
-| Correction → genuine play | Entered all 32 original clues via actual cell/keyboard input, introduced and removed the contradiction, then started a real attempt. |
-| Entry, notes, Undo, reload | Notes 2/5 appear accessibly; real wrong entry increments mistake feedback; Undo restores notes; reload retains them. Control/Alt/Meta+1 do not enter a digit. This is not a full OS/browser shortcut audit. |
-| Explicit theme | Each explicit light/dark preference survives reload. |
-| Last-digit completion | Both themes: retains final-cell focus, gives the locked completion status, rejects edits, survives reload without repeating the live announcement, permits history and restores history-trigger focus on return. Actual assistive-technology speech is not certified. |
-| Removal | Native confirmation cancel keeps the completed puzzle; accept returns to the real remaining library. |
-| No-attempt detail | Fresh captures/checks at all eight normal-width/theme combinations; New attempt and explanatory empty copy remain present. |
+| State / interaction                                      | Fresh result                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create chooser focus, non-image input, clipboard failure | Visible file-control focus and readable errors; manual-entry route remains available. No OCR invocation.                                                                                                                                                              |
+| Blank, one-clue, contradictory review                    | Actual keyboard Enter on an enabled/focused Confirm produces the correct **focused, fully visible alert**; singular copy correct. All three cases pass in both themes.                                                                                                |
+| Correction → genuine play                                | Entered all 32 original clues via actual cell/keyboard input, introduced and removed the contradiction, then started a real attempt.                                                                                                                                  |
+| Entry, notes, Undo, reload                               | Notes 2/5 appear accessibly; real wrong entry increments mistake feedback; Undo restores notes; reload retains them. Control/Alt/Meta+1 do not enter a digit. This is not a full OS/browser shortcut audit.                                                           |
+| Explicit theme                                           | Each explicit light/dark preference survives reload.                                                                                                                                                                                                                  |
+| Last-digit completion                                    | Both themes: retains final-cell focus, gives the locked completion status, rejects edits, survives reload without repeating the live announcement, permits history and restores history-trigger focus on return. Actual assistive-technology speech is not certified. |
+| Removal                                                  | Native confirmation cancel keeps the completed puzzle; accept returns to the real remaining library.                                                                                                                                                                  |
+| No-attempt detail                                        | Fresh captures/checks at all eight normal-width/theme combinations; New attempt and explanatory empty copy remain present.                                                                                                                                            |
 
 ### Accessibility checks and limits
 

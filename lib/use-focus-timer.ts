@@ -38,7 +38,7 @@ export function useFocusTimer(attempt: Attempt | null, onError: (message: string
       flushRef.current = async () => {};
       return;
     }
-    const clock = new FocusClock();
+    const clock = new FocusClock(10_000);
     let disposed = false;
     let queue = Promise.resolve();
     const pending: ActiveInterval[] = [];

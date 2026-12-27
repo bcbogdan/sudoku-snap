@@ -20,6 +20,26 @@ export function AttemptRow({ attempt, mistakes, progress }: AttemptRowProps) {
       ? progress
       : null;
 
+  if (attempt.damaged)
+    return (
+      <div className="kit-attempt-row-container">
+        <div className="kit-attempt-row" data-damaged>
+          <span className="kit-attempt-row__number" aria-hidden="true">
+            {attempt.number}
+          </span>
+          <span className="kit-attempt-row__details">
+            <strong className="kit-attempt-row__title">Attempt {attempt.number}</strong>
+            <span className="kit-attempt-row__meta">
+              <span className="kit-attempt-row__date">Started {attempt.startedLabel}</span>
+            </span>
+            <span className="kit-attempt-row__meta">
+              Saved moves are damaged, so this attempt can’t be opened.
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+
   return (
     <div className="kit-attempt-row-container">
       <a className="kit-attempt-row" href={attempt.href} data-complete={attempt.complete}>

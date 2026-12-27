@@ -32,6 +32,11 @@ export type AttemptPresentation = AttemptSummary & {
   // Recorded active time; null only when a completed duration is unavailable.
   elapsedMs: number | null;
 };
+export type AttemptPresentations = {
+  presentations: readonly AttemptPresentation[];
+  // Requested attempts whose saved records are missing or malformed.
+  unreadable: readonly string[];
+};
 let connection: Promise<IDBDatabase> | undefined;
 function database() {
   if (connection) return connection;
@@ -172,25 +177,23 @@ export async function listAttemptSummaries(puzzleId?: string): Promise<AttemptSu
   );
 }
 // Reads only the requested headers, timers, and final positions, never histories or photos.
-// Missing attempts/moves reject; missing timers use recorded time, not wall-clock gaps.
+// One damaged attempt must not hide healthy ones, so it is reported by ID; only database
+// failures reject. Missing timers use recorded time, not wall-clock gaps.
 export async function listAttemptPresentations(
   ids: readonly string[],
-): Promise<readonly AttemptPresentation[]> {
+): Promise<AttemptPresentations> {
   const selected = [...new Set(ids)];
-  if (!selected.length) return [];
+  if (!selected.length) return { presentations: [], unreadable: [] };
   const db = await database();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['attempts', 'attemptMoves', 'timers'], 'readonly');
     const results = new Map<string, AttemptPresentation>();
-    let error: Error | undefined;
-    const fail = (cause: Error) => {
-      error = cause;
-      tx.abort();
-    };
+    // Any selected ID left without a result is unreadable.
+    const skip = () => {};
     for (const id of selected) {
       const headerRequest = tx.objectStore('attempts').get(id);
       const timerRequest = tx.objectStore('timers').get(id);
-      headerRequest.onsuccess = transactionCallback(fail, () => {
+      headerRequest.onsuccess = transactionCallback(skip, () => {
         const header = headerRequest.result as AttemptHeader | undefined;
         if (!header) throw new Error(`Saved attempt is unavailable: ${id}.`);
         if (!Number.isSafeInteger(header.moveCount) || header.moveCount < 0)
@@ -220,11 +223,11 @@ export async function listAttemptPresentations(
         };
         // Timer requests precede the dependent final-move read in this transaction.
         if (header.moveCount === 0) {
-          timerRequest.onsuccess = transactionCallback(fail, project);
+          timerRequest.onsuccess = transactionCallback(skip, project);
           return;
         }
         const move = tx.objectStore('attemptMoves').get([id, header.moveCount - 1]);
-        move.onsuccess = transactionCallback(fail, () => {
+        move.onsuccess = transactionCallback(skip, () => {
           last = move.result as StoredMove | undefined;
           if (
             !last ||
@@ -237,8 +240,12 @@ export async function listAttemptPresentations(
         });
       });
     }
-    tx.oncomplete = () => resolve(selected.map((id) => results.get(id)!));
-    tx.onabort = () => reject(error ?? tx.error ?? new Error('Could not read saved attempts.'));
+    tx.oncomplete = () =>
+      resolve({
+        presentations: selected.flatMap((id) => results.get(id) ?? []),
+        unreadable: selected.filter((id) => !results.has(id)),
+      });
+    tx.onabort = () => reject(tx.error ?? new Error('Could not read saved attempts.'));
   });
 }
 function transactionCallback(fail: (error: Error) => void, operation: () => void) {

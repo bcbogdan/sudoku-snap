@@ -57,12 +57,12 @@ Sources: [reader](../lib/localSudokuReader.ts),
 [harness](../tests/ocr-pipeline.mts): Chromium 153.0.8010.12, Linux headless;
 five identity runs per fixture (one cold, four warm), fresh workers every time.
 
-| Current warm median, ms | Original | Dark-highlighted |
-| --- | ---: | ---: |
-| `readSudoku` pipeline | 1766 | 1389 |
-| Preprocessing including startup | 1151 | 1012 |
-| OCR initialization, overlapping preprocessing | 238 | 186 |
-| All digit recognition | 606 | 354 |
+| Current warm median, ms                       | Original | Dark-highlighted |
+| --------------------------------------------- | -------: | ---------------: |
+| `readSudoku` pipeline                         |     1766 |             1389 |
+| Preprocessing including startup               |     1151 |             1012 |
+| OCR initialization, overlapping preprocessing |      238 |              186 |
+| All digit recognition                         |      606 |              354 |
 
 Before startup overlap, pipeline medians were 1888/1559 ms: 6.4%/10.9% shorter
 afterward, without changing recognition. Concurrent stages are not additive.
@@ -82,13 +82,13 @@ and navigation.
 
 Read-only inventory of current `public/vendor` files (decimal bytes):
 
-| Asset | Bytes |
-| --- | ---: |
-| `opencv.js` (embedded base64 Wasm) | 10,872,779 |
-| `worker.min.js` | 111,307 |
-| `tesseract-core-simd-lstm.wasm.js` | 3,899,472 |
-| `eng.traineddata.gz` | 2,952,873 |
-| English data after gzip decompression | 5,199,098 |
+| Asset                                 |      Bytes |
+| ------------------------------------- | ---------: |
+| `opencv.js` (embedded base64 Wasm)    | 10,872,779 |
+| `worker.min.js`                       |    111,307 |
+| `tesseract-core-simd-lstm.wasm.js`    |  3,899,472 |
+| `eng.traineddata.gz`                  |  2,952,873 |
+| English data after gzip decompression |  5,199,098 |
 
 Installed versions: OpenCV package 4.12.0-release.1, Tesseract.js/core 7.0.0.
 The representative SIMD-LSTM wrapper embeds Wasm bytes itself; do not add its
@@ -109,12 +109,12 @@ and complicates cancellation. Do not eagerly load OCR for every player.
 
 ## Four choices
 
-| Choice | Potential benefit | Cost / limitation | Decision |
-| --- | --- | --- | --- |
-| 1. Keep OpenCV.js + Tesseract.js | Preserve known behavior; tune startup, packaging, PNG/copies, model choice | Still two engine heaps and broad English OCR | Default; lowest-risk next measurements |
-| 2. Rust preprocessing / Sudoku geometry; keep Tesseract | Potentially remove broad OpenCV bundle, batch pixel work, share geometry across platforms | Must recreate robust thresholds, contours, warp and component selection; accuracy parity and smaller/faster build unproven | Worth a bounded prototype only after attribution |
-| 3. Rust orchestrates unchanged Tesseract | Shared control/domain API | Same recognizer/model and compute; another Wasm module/glue may add startup/copies | No performance case; only an explicit portability requirement could justify it |
-| 4. Replace recognizer with Rust-native inference | Domain-specific model, batched digits, potential lower recognition/package cost | New model evaluation, training/data/licensing, confidence calibration, runtime maintenance | Research track, not a rewrite commitment |
+| Choice                                                  | Potential benefit                                                                         | Cost / limitation                                                                                                          | Decision                                                                       |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1. Keep OpenCV.js + Tesseract.js                        | Preserve known behavior; tune startup, packaging, PNG/copies, model choice                | Still two engine heaps and broad English OCR                                                                               | Default; lowest-risk next measurements                                         |
+| 2. Rust preprocessing / Sudoku geometry; keep Tesseract | Potentially remove broad OpenCV bundle, batch pixel work, share geometry across platforms | Must recreate robust thresholds, contours, warp and component selection; accuracy parity and smaller/faster build unproven | Worth a bounded prototype only after attribution                               |
+| 3. Rust orchestrates unchanged Tesseract                | Shared control/domain API                                                                 | Same recognizer/model and compute; another Wasm module/glue may add startup/copies                                         | No performance case; only an explicit portability requirement could justify it |
+| 4. Replace recognizer with Rust-native inference        | Domain-specific model, batched digits, potential lower recognition/package cost           | New model evaluation, training/data/licensing, confidence calibration, runtime maintenance                                 | Research track, not a rewrite commitment                                       |
 
 ### Preprocessing feasibility
 

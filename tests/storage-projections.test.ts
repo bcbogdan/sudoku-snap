@@ -86,7 +86,7 @@ test('zero-move projections use initial positions and preserve recorded zero tim
   const attempt = makeAttempt(0, 301);
   attempt.initial.notes[cell] = [1, 2];
   await seed(attempt);
-  const [result] = await listAttemptPresentations([attempt.id]);
+  const [result] = (await listAttemptPresentations([attempt.id])).presentations;
   assert.deepEqual(result.position, attempt.initial);
   assert.equal(result.elapsedMs, 0);
   assert.equal(result.durationMs, null);
@@ -102,7 +102,7 @@ test('latest positions provide actual mistakes, entries, clues and notes for cal
   const noteCell = clues.findIndex((value, index) => value === 0 && index !== cell);
   latest.position.notes[noteCell] = [1, 3];
   await seed(attempt);
-  const [result] = await listAttemptPresentations([attempt.id]);
+  const [result] = (await listAttemptPresentations([attempt.id])).presentations;
   assert.deepEqual(result.position, latest.position);
   assert.equal(result.position.mistakes, 4);
   assert.equal(result.position.board[cell], latest.position.board[cell]);
@@ -116,12 +116,12 @@ test('timer-only checkpoints refresh unfinished duration without changing stored
   await seed(attempt);
   const before = await listAttemptSummaries(attempt.puzzleId);
   await saveActiveInterval(attempt.id, 1000, 3500);
-  const [result] = await listAttemptPresentations([attempt.id]);
+  const [result] = (await listAttemptPresentations([attempt.id])).presentations;
   assert.equal(result.elapsedMs, 2600);
   assert.equal(result.durationMs, null);
   assert.equal(result.completedAt, null);
   assert.deepEqual(await listAttemptSummaries(attempt.puzzleId), before);
-  assert.equal((await listAttemptPresentations([attempt.id]))[0].elapsedMs, 2600);
+  assert.equal((await listAttemptPresentations([attempt.id])).presentations[0].elapsedMs, 2600);
 });
 
 test('completed durations preserve zero and missing duration remains unknown', async () => {
@@ -130,7 +130,11 @@ test('completed durations preserve zero and missing duration remains unknown', a
   const missing = { ...makeAttempt(1, 306), completedAt: 1234 };
   await seed(zero, completed, missing);
   await saveActiveInterval(zero.id, 0, 9000);
-  const results = await listAttemptPresentations([completed.id, zero.id, missing.id]);
+  const { presentations: results } = await listAttemptPresentations([
+    completed.id,
+    zero.id,
+    missing.id,
+  ]);
   assert.deepEqual(
     results.map((result) => result.elapsedMs),
     [7000, 0, null],
@@ -149,7 +153,11 @@ test('missing timers fall back to recorded header or last-move time, never wall-
     for (const attempt of [headerTime, legacy, initial])
       tx.objectStore('timers').delete(attempt.id);
   });
-  const results = await listAttemptPresentations([headerTime.id, legacy.id, initial.id]);
+  const { presentations: results } = await listAttemptPresentations([
+    headerTime.id,
+    legacy.id,
+    initial.id,
+  ]);
   assert.deepEqual(
     results.map((result) => result.elapsedMs),
     [100, 200, 0],
@@ -176,19 +184,30 @@ test('legacy timer fallback is fresh and valid timer zero takes precedence', asy
       fallbackMs: 1234,
     });
   });
-  const results = await listAttemptPresentations([legacy.id, zero.id]);
+  const { presentations: results } = await listAttemptPresentations([legacy.id, zero.id]);
   assert.deepEqual(
     results.map((result) => result.elapsedMs),
     [1234, 0],
   );
 });
 
-test('missing attempts and expected final moves reject instead of inventing empty state', async () => {
-  await assert.rejects(listAttemptPresentations(['missing']), /attempt is unavailable/);
-  const attempt = makeAttempt(2, 312);
-  await seed(attempt);
-  await edit((tx) => tx.objectStore('attemptMoves').delete([attempt.id, 1]));
-  await assert.rejects(listAttemptPresentations([attempt.id]), /history is incomplete/);
+test('unreadable attempts are reported without hiding healthy ones or inventing state', async () => {
+  const damaged = makeAttempt(2, 312);
+  const healthy = makeAttempt(2, 316);
+  const badHeader = makeAttempt(1, 317);
+  await seed(damaged, healthy, badHeader);
+  await edit((tx) => {
+    tx.objectStore('attemptMoves').delete([damaged.id, 1]);
+    const headers = tx.objectStore('attempts');
+    const request = headers.get(badHeader.id);
+    request.onsuccess = () => headers.put({ ...request.result, moveCount: -1 });
+  });
+  const result = await listAttemptPresentations([damaged.id, healthy.id, 'missing', badHeader.id]);
+  assert.deepEqual(
+    result.presentations.map(({ id }) => id),
+    [healthy.id],
+  );
+  assert.deepEqual(result.unreadable, [damaged.id, 'missing', badHeader.id]);
 });
 
 test('empty requests avoid transactions; selected long histories read exactly one final move', async () => {
@@ -218,9 +237,13 @@ test('empty requests avoid transactions; selected long histories read exactly on
     return tx;
   };
   try {
-    assert.deepEqual(await listAttemptPresentations([]), []);
+    assert.deepEqual(await listAttemptPresentations([]), { presentations: [], unreadable: [] });
     assert.deepEqual(scopes, []);
-    const results = await listAttemptPresentations([initial.id, long.id, initial.id]);
+    const { presentations: results } = await listAttemptPresentations([
+      initial.id,
+      long.id,
+      initial.id,
+    ]);
     assert.deepEqual(
       results.map((result) => result.id),
       [initial.id, long.id],

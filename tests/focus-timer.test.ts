@@ -29,6 +29,14 @@ test('clock counts focused slices and excludes blur, hidden time and closed-page
   assert.equal(new FocusClock().checkpoint(200000), null);
 });
 
+test('sleeping without a focus change does not count as play', () => {
+  const clock = new FocusClock(10_000);
+  clock.setFocused(true, 1_000);
+  assert.deepEqual(clock.checkpoint(2_000), { start: 1_000, end: 2_000 });
+  assert.equal(clock.checkpoint(28_802_000), null);
+  assert.deepEqual(clock.checkpoint(28_803_000), { start: 28_802_000, end: 28_803_000 });
+});
+
 test('legacy attempts retain their last recorded time without charging time since their last move', () => {
   const legacy: Attempt = {
     id: 'legacy',

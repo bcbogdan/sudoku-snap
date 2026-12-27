@@ -12,3 +12,8 @@ benchmarks/reference/*.json
 storybook-static/
 storybook-test-results/
 storybook-report/
+screen-test-results/
+screen-report/
+.agents/
+tests/fixtures/ocr-evaluation/*.json
+target/

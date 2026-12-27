@@ -12,3 +12,5 @@ storybook-test-results/
 storybook-report/
 screen-test-results/
 screen-report/
+
+target/
