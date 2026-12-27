@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { epoch, solution } from '../benchmarks/data';
 import { initialPosition, type Attempt, type Puzzle } from '../lib/attempts';
-import { solveBoard } from '../lib/core';
+import { solveWithCore } from '../lib/core';
 import { createRustEngine, createTypeScriptEngine } from '../lib/game-engine';
 import { solve } from '../lib/sudoku';
 
@@ -117,7 +117,7 @@ test('both solvers agree on uniqueness and solutions', async () => {
     // Removing or altering a clue covers ambiguous, conflicting and unsolvable boards.
     if (index % 3) clues[below(81)] = index % 3 === 1 ? 0 : 1 + below(9);
     const expected = solve(clues);
-    const actual = await solveBoard(clues);
+    const actual = await solveWithCore(clues);
     assert.equal(actual.count, expected.count);
     if (expected.count < 2) assert.deepEqual(actual.solution, expected.solution);
   }
@@ -128,5 +128,5 @@ test('a board too ambiguous to check fails with an explanation instead of hangin
     '.....5.8....6.1.43..........1.5........1.6...3.......553.....61........4.........',
     (digit) => Number(digit) || 0,
   );
-  await assert.rejects(solveBoard(clues), /could not be checked/);
+  await assert.rejects(solveWithCore(clues), /could not be checked/);
 });

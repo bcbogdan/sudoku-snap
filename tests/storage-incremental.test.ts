@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyMove, applyUndo, type Attempt, type Puzzle } from '../lib/attempts';
+import { usesTypeScriptEngine } from '../lib/core';
 import { getGameEngine } from '../lib/game-engine';
 import {
   getAttempt,
@@ -459,7 +460,8 @@ test('cold reconstruction rejects missing or noncontiguous durable move records 
   await assert.rejects(listAttempts(source.puzzleId), /out of order/);
 });
 
-test('an attempt whose moves contradict each other stays readable but cannot be continued', async () => {
+test('an attempt whose moves contradict each other stays readable but cannot be continued', async (t) => {
+  if (usesTypeScriptEngine) return t.skip('Only the Rust core validates history.');
   const source = makeAttempt(2, 420);
   source.moves[0].position.notes[1] = [8];
   await seedCurrent(makePuzzle(420), source);

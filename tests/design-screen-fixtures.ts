@@ -119,6 +119,10 @@ export async function seedDesignScreens(
     data.puzzles[2].name = '新聞の数独・秋の大会 👩🏽‍💻 家族と挑戦する週末のパズル';
     data.puzzles[3].name = 'J';
     data.attempts[0].activeMs = 1284 * 3600000;
+    // This attempt is played, so unlike the display-only fixture its moves must add up:
+    // one note move adds one note.
+    for (const move of data.attempts[0].moves.slice(1))
+      move.position.notes[data.attempts[0].moves[1].cell] = [5];
   }
   const puzzles =
     mode === 'empty' ? [] : mode === 'draft-only' ? data.puzzles.slice(0, 1) : data.puzzles;

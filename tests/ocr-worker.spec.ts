@@ -53,6 +53,8 @@ test('an unavailable OpenCV asset reports an error and unlocks photo input', asy
   await page.goto('/?new');
   const upload = page.getByLabel('Choose a Sudoku photo', { exact: true });
   await upload.setInputFiles(path.resolve('tests/fixtures/original.jpeg'));
-  await expect(page.getByRole('status')).toContainText(/importScripts|reader|load/i);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Could not load the local image reader.',
+  );
   await expect(upload).toBeEnabled();
 });

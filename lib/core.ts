@@ -21,7 +21,10 @@ export async function loadCore(): Promise<void> {
 
 /** Rejects when the board is too ambiguous to check within the search budget. */
 export async function solveBoard(clues: Board): Promise<Solved> {
-  if (usesTypeScriptEngine) return solveInTypeScript(clues);
+  return usesTypeScriptEngine ? solveInTypeScript(clues) : solveWithCore(clues);
+}
+
+export async function solveWithCore(clues: Board): Promise<Solved> {
   await loadCore();
   const [count, ...solution] = solveInCore(Uint8Array.from(clues));
   return { count, solution: solution.length ? solution : null };
