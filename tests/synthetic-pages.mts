@@ -3,8 +3,9 @@
 //
 //   npx tsx tests/synthetic-pages.mts <font directory> <output directory>
 //
-// The output is a manifest with a "check" split, for tuning, and a "test" split drawn in
-// other fonts from other seeds, for judging.
+// The output is a manifest with three splits, each drawn in its own fonts from its own seeds:
+// "check" is for tuning; "test" and "final" are for judging a finished scanner. "test" has
+// since led to a change in the training data, so only "final" is still independent.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -54,7 +55,7 @@ const manifest: object[] = [];
 const labels: Record<string, string[] | null> = {};
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const [splitIndex, split] of ['check', 'test'].entries()) {
+  for (const [splitIndex, split] of ['check', 'test', 'final'].entries()) {
     const files = fonts.filter(([use]) => use === split).map(([, file]) => path.basename(file));
     let seed = 1000 * (splitIndex + 1);
     const save = async (
