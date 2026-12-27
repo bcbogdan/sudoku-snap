@@ -16,3 +16,4 @@ screen-test-results/
 screen-report/
 .agents/
 tests/fixtures/ocr-evaluation/*.json
+target/

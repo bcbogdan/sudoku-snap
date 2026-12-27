@@ -51,9 +51,14 @@ and **Kit/Composites** for cards, attempts, replay, and action specimens compare
 with `design_language.pdf`. Component verification
 precedes page composition changes; see the [implementation progress](docs/design-implementation-progress.md).
 
-## TypeScript architecture
+## Architecture
 
-Game rules, history and solving use TypeScript only. No Rust toolchain, generated
+The web app still runs the TypeScript engine described below. A shared Rust core in
+`crates/sudoku-core` is being introduced for web and desktop; see the
+[multiplatform plan](docs/multiplatform-plan.md). `npm run test:core-parity` compares both
+engines and needs the Rust toolchain.
+
+Building or running the web app needs no Rust toolchain, generated
 game bindings or engine-selection environment variable is needed. OpenCV and
 Tesseract still use their third-party Wasm runtimes for local OCR; these are not
 game engines and remain served from `public/vendor`.
