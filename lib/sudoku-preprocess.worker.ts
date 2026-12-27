@@ -42,6 +42,45 @@ function loadCV(): Promise<{ cv: typeof CV }> {
 function canvas(width: number, height: number) {
   return new OffscreenCanvas(width, height);
 }
+type Region = { x: number; y: number; width: number; height: number };
+
+function regionScale({ width, height }: Region) {
+  return Math.min(1, 1800 / Math.max(width, height));
+}
+
+function grayRegion(cv: typeof CV, bitmap: ImageBitmap, region: Region) {
+  const scale = regionScale(region);
+  const width = Math.round(region.width * scale);
+  const height = Math.round(region.height * scale);
+  const context = canvas(width, height).getContext('2d')!;
+  context.drawImage(bitmap, region.x, region.y, region.width, region.height, 0, 0, width, height);
+  const source = cv.matFromImageData(context.getImageData(0, 0, width, height));
+  const image = new cv.Mat();
+  cv.cvtColor(source, image, cv.COLOR_RGBA2GRAY);
+  source.delete();
+  return { image, scale };
+}
+
+// The grid with a margin, in full-resolution pixels.
+function regionAround(
+  points: readonly { x: number; y: number }[],
+  scale: number,
+  whole: Region,
+): Region {
+  const xs = points.map(({ x }) => x / scale);
+  const ys = points.map(({ y }) => y / scale);
+  const margin =
+    Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 10;
+  const x = Math.max(0, Math.floor(Math.min(...xs) - margin));
+  const y = Math.max(0, Math.floor(Math.min(...ys) - margin));
+  return {
+    x,
+    y,
+    width: Math.min(whole.width, Math.ceil(Math.max(...xs) + margin)) - x,
+    height: Math.min(whole.height, Math.ceil(Math.max(...ys) + margin)) - y,
+  };
+}
+
 async function preprocess(
   file: File,
   progress: (message: string, stage?: 'processing') => void,
@@ -55,14 +94,9 @@ async function preprocess(
       'Photo reading needs OffscreenCanvas and ImageBitmap support. Update your browser, or enter clues by hand.',
     );
   const { cv } = await loadCV();
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-  const source = canvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
-  try {
-    source.getContext('2d')!.drawImage(bitmap, 0, 0, source.width, source.height);
-  } finally {
-    bitmap.close();
-  }
+  const bitmap = await createImageBitmap(file).catch((cause: unknown) => {
+    throw new Error('This image could not be opened. Try a JPEG or PNG.', { cause });
+  });
   const mats: { delete(): void }[] = [];
   const own = <T extends { delete(): void }>(m: T): T => {
     mats.push(m);
@@ -70,14 +104,21 @@ async function preprocess(
   };
   try {
     progress('Finding the Sudoku grid…', 'processing');
-    const src = own(
-        cv.matFromImageData(
-          source.getContext('2d')!.getImageData(0, 0, source.width, source.height),
-        ),
-      ),
-      gray = own(new cv.Mat());
-    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-    const points = detectGrid(cv, gray);
+    const whole = { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+    let { image, scale } = grayRegion(cv, bitmap, whole);
+    let gray = own(image);
+    let points = detectGrid(cv, gray);
+    const closer = points.length === 4 ? regionAround(points, scale, whole) : null;
+    // Shrinking a large photo costs a small grid its detail, so read that part again.
+    if (closer && regionScale(closer) > scale * 1.25) {
+      ({ image, scale } = grayRegion(cv, bitmap, closer));
+      own(image);
+      const found = detectGrid(cv, image);
+      if (found.length === 4) {
+        gray = image;
+        points = found;
+      }
+    }
     if (points.length !== 4)
       throw new Error('Could not find a Sudoku grid. Try a clear photo of the whole board.');
     const corners = orderCorners(points);
@@ -159,6 +200,7 @@ async function preprocess(
     }
     return { cells, uncertain };
   } finally {
+    bitmap.close();
     for (const mat of mats.reverse()) mat.delete();
   }
 }

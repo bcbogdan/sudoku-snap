@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import './ReplayControls.css';
@@ -25,10 +25,28 @@ export function ReplayControls({
   const id = useId();
   const count = Number.isFinite(moveCount) ? Math.max(0, Math.floor(moveCount)) : 0;
   const current = Number.isFinite(step) ? Math.min(count, Math.max(0, Math.floor(step))) : 0;
+  const range = useRef<HTMLInputElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  // Reaching either end disables the button just used, which would drop keyboard focus.
+  const stepped = useRef(false);
+  useLayoutEffect(() => {
+    if (!stepped.current) return;
+    stepped.current = false;
+    const active = document.activeElement;
+    if (
+      active === document.body ||
+      (active instanceof HTMLButtonElement &&
+        active.disabled &&
+        navigation.current?.contains(active))
+    )
+      range.current?.focus({ preventScroll: true });
+  }, [current]);
   const changeStep = (next: number) => {
     if (busy || count === 0 || !Number.isFinite(next)) return;
     const clamped = Math.min(count, Math.max(0, Math.floor(next)));
-    if (clamped !== current) onStepChange(clamped);
+    if (clamped === current) return;
+    stepped.current = true;
+    onStepChange(clamped);
   };
 
   return (
@@ -36,7 +54,7 @@ export function ReplayControls({
       <label className="kit-replay-controls__position" htmlFor={id}>
         Move {current} of {count}
       </label>
-      <div className="kit-replay-controls__navigation">
+      <div ref={navigation} className="kit-replay-controls__navigation">
         <Button
           iconOnly
           aria-label="First move"
@@ -54,6 +72,7 @@ export function ReplayControls({
           <Icon name="previous" />
         </Button>
         <input
+          ref={range}
           id={id}
           className="kit-replay-controls__range"
           type="range"

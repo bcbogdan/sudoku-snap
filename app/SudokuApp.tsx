@@ -81,6 +81,8 @@ export default function Sudoku() {
   const [unreadable, setUnreadable] = useState<readonly string[]>([]);
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all');
   const [loadError, setLoadError] = useState('');
+  // Reloading retries a storage failure, but would only reopen an invalid shared link.
+  const [badLink, setBadLink] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null),
@@ -94,11 +96,11 @@ export default function Sudoku() {
     [message, setMessage] = useState('');
   const [queueStatus, setQueueStatus] = useState<QueueStatus>({ pending: 0, error: '' });
   const boardError = useRef<HTMLDivElement>(null);
-  const focusBeginError = useRef(false);
+  const focusActionError = useRef(false);
   const shareTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!focusBeginError.current || !message || !boardError.current) return;
-    focusBeginError.current = false;
+    if (!focusActionError.current || !message || !boardError.current) return;
+    focusActionError.current = false;
     boardError.current.focus({ preventScroll: true });
     boardError.current.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [message, actionFailed]);
@@ -141,6 +143,21 @@ export default function Sudoku() {
   const [timerError, setTimerError] = useState('');
   const [shareLink, setShareLink] = useState('');
   const saving = useRef(false);
+  const leaving = useRef(false);
+  // The page stays interactive while the next one loads; keep actions locked until then.
+  function leave(url: string) {
+    leaving.current = true;
+    window.location.assign(url);
+  }
+  // Disabling the button that started an action drops its focus.
+  const actionOrigin = useRef<Element | null>(null);
+  useEffect(() => {
+    const origin = actionOrigin.current;
+    if (busy || !origin) return;
+    actionOrigin.current = null;
+    if (document.activeElement === document.body && origin instanceof HTMLElement)
+      origin.focus({ preventScroll: true });
+  }, [busy]);
   const [copySequence, setCopySequence] = useState(0);
   const [dialCell, setDialCell] = useState<number | null>(null);
   const [editingName, setEditingName] = useState(false),
@@ -232,8 +249,11 @@ export default function Sudoku() {
         }
       })
       .catch((error) => {
-        if (!cancelled)
-          setLoadError(error instanceof Error ? error.message : 'Local storage is unavailable.');
+        if (cancelled) return;
+        setBadLink(
+          !(error instanceof DOMException) && new URLSearchParams(location.search).has('p'),
+        );
+        setLoadError(error instanceof Error ? error.message : 'Local storage is unavailable.');
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
@@ -244,22 +264,24 @@ export default function Sudoku() {
   }, []);
   const focusTimer = useFocusTimer(attempt, setTimerError);
   const clueKey = puzzle?.status === 'ready' ? puzzle.clues.join('') : '';
-  const [solution, setSolution] = useState<number[] | null>(null);
+  const [solved, setSolved] = useState<{ clueKey: string; board: number[] | null } | null>(null);
+  const solution = solved?.clueKey === clueKey ? solved.board : null;
+  // Saving a move proves the engine works again, so that retries an earlier failure.
+  const revision = attempt?.revision;
   useEffect(() => {
     let cancelled = false;
-    setSolution(null);
-    if (clueKey)
+    if (clueKey && solved?.clueKey !== clueKey)
       void solveCached(Array.from(clueKey, Number))
         .then((result) => {
-          if (!cancelled) setSolution(result.solution);
+          if (!cancelled) setSolved({ clueKey, board: result.solution });
         })
         .catch((error) => {
-          if (!cancelled) setMessage(String(error));
+          if (!cancelled) setMessage(error instanceof Error ? error.message : String(error));
         });
     return () => {
       cancelled = true;
     };
-  }, [clueKey]);
+  }, [clueKey, solved, revision]);
   const position = useMemo(
     () => (attempt ? positionAt(attempt, step) : puzzle ? initialPosition(puzzle.clues) : null),
     [attempt, step, puzzle],
@@ -302,6 +324,7 @@ export default function Sudoku() {
   async function action(work: () => Promise<void>) {
     if (saving.current || queueStatus.pending) return;
     saving.current = true;
+    actionOrigin.current = document.activeElement;
     setBusy(true);
     setMessage('');
     setActionFailed(false);
@@ -309,12 +332,15 @@ export default function Sudoku() {
       await work();
     } catch (error) {
       if (mounted.current && !(error instanceof DOMException && error.name === 'AbortError')) {
+        if (screen === 'detail') focusActionError.current = true;
         setActionFailed(true);
         setMessage(error instanceof Error ? error.message : 'Could not save. Please try again.');
       }
     } finally {
-      saving.current = false;
-      setBusy(false);
+      if (!leaving.current) {
+        saving.current = false;
+        setBusy(false);
+      }
     }
   }
   const onImagePaste = useEffectEvent((event: ClipboardEvent) => {
@@ -336,7 +362,12 @@ export default function Sudoku() {
     if (file.size > 20 * 1024 * 1024) throw new Error('Please use an image smaller than 20 MB.');
     photoController.current = controller;
     const { signal } = controller;
-    const { readSudoku } = await import('@/lib/localSudokuReader');
+    const { readSudoku } = await import('@/lib/localSudokuReader').catch((cause: unknown) => {
+      throw new Error(
+        'Could not load the photo reader. Check your connection and try again, or enter clues by hand.',
+        { cause },
+      );
+    });
     signal.throwIfAborted();
     const result = await readSudoku(
       file,
@@ -347,7 +378,7 @@ export default function Sudoku() {
     );
     signal.throwIfAborted();
     const saved = await createPuzzle(result.board, file, result.uncertain, { signal });
-    window.location.assign(puzzleURL(saved.id));
+    leave(puzzleURL(saved.id));
   }
   async function pasteImage() {
     await action(async () => {
@@ -387,9 +418,9 @@ export default function Sudoku() {
     await action(async () => {
       try {
         const result = await startAttempt(puzzle);
-        window.location.assign(attemptURL(result.puzzle.id, result.attempt.id));
+        leave(attemptURL(result.puzzle.id, result.attempt.id));
       } catch (error) {
-        focusBeginError.current = true;
+        focusActionError.current = true;
         throw error;
       }
     });
@@ -452,7 +483,7 @@ export default function Sudoku() {
       return;
     await action(async () => {
       await removePuzzle(puzzle);
-      window.location.assign('/');
+      leave('/');
     });
   }
   const puzzleActions = puzzle ? (
@@ -603,9 +634,15 @@ export default function Sudoku() {
       <main className="sudoku-app">
         {header}
         <Alert>{loadError}</Alert>
-        <button className="secondary" onClick={() => window.location.reload()}>
-          Reload saved puzzles
-        </button>
+        {badLink ? (
+          <a className="secondary" href="/">
+            Go to My puzzles
+          </a>
+        ) : (
+          <button className="secondary" onClick={() => window.location.reload()}>
+            Reload saved puzzles
+          </button>
+        )}
       </main>
     );
   return (
@@ -653,10 +690,15 @@ export default function Sudoku() {
           onCreateManual={() =>
             void action(async () => {
               const p = await createPuzzle();
-              window.location.assign(puzzleURL(p.id));
+              leave(puzzleURL(p.id));
             })
           }
         />
+      ) : null}
+      {screen === 'detail' && message ? (
+        <div ref={boardError} tabIndex={-1} role="alert" className="board-save-error detail-error">
+          {message}
+        </div>
       ) : null}
       {screen === 'detail' && puzzle ? (
         <PuzzleDetail
@@ -846,9 +888,7 @@ export default function Sudoku() {
         </section>
       ) : null}
       <CopyNotice sequence={copySequence} />
-      {screen !== 'play' && screen !== 'review' && screen !== 'create' ? (
-        <StatusNotice message={message} />
-      ) : null}
+      {screen === 'library' ? <StatusNotice message={message} /> : null}
     </main>
   );
 }

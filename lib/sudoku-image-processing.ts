@@ -81,7 +81,8 @@ export function detectGrid(cv: typeof CV, gray: CV.Mat): Point[] {
 export function findQuadrilaterals(cv: typeof CV, binary: CV.Mat): Point[][] {
   const contours = new cv.MatVector();
   const hierarchy = new cv.Mat();
-  const minimumArea = binary.cols * binary.rows * 0.12;
+  // Low enough for a puzzle that fills only part of a newspaper page.
+  const minimumArea = binary.cols * binary.rows * 0.02;
   const found: { area: number; points: Point[] }[] = [];
   try {
     cv.findContours(binary, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);

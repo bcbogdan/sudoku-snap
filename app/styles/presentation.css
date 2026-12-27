@@ -325,3 +325,28 @@
   margin: 0 0 var(--space-3);
   font-weight: 400;
 }
+
+.sudoku-app .detail-error {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* A phone on its side: fit the board to the height, with its keypad beside it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .sudoku-app .play-surface,
+  .sudoku-app.board-screen > .puzzle-actions {
+    width: 100%;
+  }
+
+  .sudoku-app .play-surface > .board-wrap {
+    display: grid;
+    grid-template-columns: min(100dvh - var(--space-4), 60%) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    width: 100%;
+  }
+
+  .sudoku-app .board-wrap .keypad.kit-keypad {
+    margin-top: 0;
+  }
+}

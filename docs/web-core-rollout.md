@@ -1,13 +1,13 @@
-# TypeScript engine and storage contract
+# Game engine and storage contract
 
-The web app has one TypeScript game engine. Rust/Wasm rollout, fallback and
-engine-selection settings have been removed. No game bindings are downloaded.
-Third-party OpenCV/Tesseract Wasm remains local and lazy-loaded for OCR only.
+Game rules run in the shared Rust core through `lib/core-wasm`. Building with
+`NEXT_PUBLIC_SUDOKU_ENGINE=typescript` selects the previous TypeScript engine, which
+stays only until the Rust one has proven itself. Both use the same saved records.
 
-`lib/game-engine.ts` keeps a small prepare/start interface because storage owns
-durable publication. TypeScript preparation uses immutable attempt operations;
-commit/discard need no resident native state. The lifecycle remains explicit so
-transaction abort and post-commit recovery stay covered independently of rules.
+`lib/game-engine.ts` defines the prepare/commit/discard interface both engines implement.
+Storage owns durable publication. The Rust engine keeps one attempt's history resident in
+Wasm, identified by its saved `historyId`, and receives focused time with each command. A
+history that contradicts itself stays readable but cannot be continued.
 
 ## Saving a move
 
@@ -39,7 +39,8 @@ by bounded warm reads.
 - `tests/storage-performance.test.ts`: legacy migration, timer checkpoints,
   completion and bounded storage paths.
 - `tests/game-persistence.spec.ts`: production timer/stale-revision behavior,
-  aborted move/reload, no-op writes and no retired game-Wasm requests.
+  aborted move/reload, no-op writes and a failed engine download.
+- `tests/core-parity.test.ts`: random games through both engines.
 - `benchmarks/storage-browser-check.ts`: standalone real Chromium storage/worker
   checks, including schema-3 migration and bounded I/O.
 
