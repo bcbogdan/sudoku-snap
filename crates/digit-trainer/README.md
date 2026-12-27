@@ -15,6 +15,6 @@ result. Pass a file ending in `.pgm` as the second argument to get a sheet of sa
 `fonts.tsv` lists every font with its use, SHA-256 and licence. Fonts are downloaded from a
 fixed revision of [Google Fonts](https://github.com/google/fonts) and are not part of this
 repository. "train" fonts teach the network, "check" fonts measure it and tune the scanner,
-and "test" fonts are only for the final synthetic pages of `tests/synthetic-pages.mts`.
+and "test" and "final" fonts appear only in the synthetic pages of `tests/synthetic-pages.mts`.
 
 Do not add photos or test fixtures here: they exist to judge the scanner.

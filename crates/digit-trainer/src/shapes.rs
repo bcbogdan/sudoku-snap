@@ -4,8 +4,8 @@ use std::path::Path;
 
 use ab_glyph::{Font, FontVec, PxScale, VariableFont};
 
-/// Letters and signs that cannot be mistaken for a digit.
-const OTHER: &str = "ACEFHKMNPRTUVWXYadehkmnrtuvwx?!+*#%&=@0";
+/// Letters and signs that cannot be mistaken for a digit, not even when badly blurred.
+const OTHER: &str = "ACEFKLMNTUVWXYhknruvwx?!+*";
 
 /// How much ink covers each pixel of a character, cropped to its outline.
 pub struct Shape {

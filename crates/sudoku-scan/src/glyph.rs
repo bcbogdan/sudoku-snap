@@ -53,8 +53,8 @@ pub(crate) fn isolate(image: &GrayImage, bounds: Bounds, light_on_dark: bool) ->
     if matches!(&found, Content::Glyph(glyph) if !glyph.on_edge) {
         return found;
     }
-    // The edge of a shadow looks like ink that reaches out of the cell.
-    if !matches!(found, Content::Blank) {
+    // The edge of a shadow looks like ink that reaches out of the cell, or like noise.
+    if cell.peak() > FAINTEST_INK {
         let levelled = cell.levelled().content();
         if matches!(&levelled, Content::Glyph(glyph) if !glyph.on_edge) {
             return levelled;
@@ -313,17 +313,19 @@ impl Plane {
             .flat_map(|y| (0..width).step_by(STRIDE).map(move |x| (x, y)))
             .map(|(x, y)| (x as f32, y as f32, values[y * width + x]))
             .collect();
+        let (base, mut noise) = densest_half(samples.iter().map(|sample| sample.2).collect());
         let mut plane = Self {
-            base: median(samples.iter().map(|sample| sample.2).collect()),
+            base,
             across: 0.0,
             down: 0.0,
         };
-        let mut noise = 0.0;
         for _ in 0..4 {
             let error = |&(x, y, value): &(f32, f32, f32)| {
                 value - plane.base - plane.across * x - plane.down * y
             };
-            noise = 1.48 * median(samples.iter().map(|sample| error(sample).abs()).collect());
+            // Growing would let the fit drift towards the digit and take it for paper.
+            let typical = median(samples.iter().map(|sample| error(sample).abs()).collect());
+            noise = noise.min(1.48 * typical);
             let limit = (2.5 * noise).max(4.0);
             let paper: Vec<_> = samples
                 .iter()
@@ -364,6 +366,20 @@ impl Plane {
             down,
         })
     }
+}
+
+/// Centre and spread of the closest-packed half of the values. Unlike the median, this
+/// stays on the paper when ink covers much of a cell. The spread is comparable to a
+/// standard deviation.
+fn densest_half(mut values: Vec<f32>) -> (f32, f32) {
+    values.sort_unstable_by(f32::total_cmp);
+    let half = values.len() / 2;
+    let (low, high) = values
+        .iter()
+        .zip(&values[half..])
+        .min_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+        .map_or((0.0, 0.0), |(low, high)| (*low, *high));
+    ((low + high) / 2.0, 0.74 * (high - low))
 }
 
 fn median(mut values: Vec<f32>) -> f32 {
@@ -440,6 +456,19 @@ mod tests {
             let light = if x + y > 135 { 0.65 } else { 1.0 };
             (light * if is_bar(x, y) { 40.0 } else { 230.0 }) as u8
         }));
+    }
+
+    #[test]
+    fn a_large_soft_digit_beside_a_thick_line_is_not_mistaken_for_paper() {
+        // A blurred ring, as in a 6 or 0, next to one of the grid's thick lines.
+        let found = isolate_drawn(false, |x, y| {
+            let (across, down) = (x as f32 - 62.0, y as f32 - 58.0);
+            let distance = ((across / 0.75).hypot(down) - 26.0).abs();
+            let ring = (1.0 - (distance - 4.0) / 12.0).clamp(0.0, 1.0);
+            let line = (1.0 - (x as f32 - 14.0) / 16.0).clamp(0.0, 1.0);
+            (118.0 + 0.12 * x as f32 - 80.0 * ring.max(line)) as u8
+        });
+        assert!(matches!(found, Content::Glyph(_)));
     }
 
     #[test]
