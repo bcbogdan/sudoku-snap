@@ -18,7 +18,7 @@ export type ReadPhoto = (
  */
 export async function loadPhotoReader(): Promise<ReadPhoto> {
   const { readSudoku } =
-    process.env.NEXT_PUBLIC_SUDOKU_SCANNER === 'rust'
+    process.env.NEXT_PUBLIC_SUDOKU_SCANNER !== 'current'
       ? await import('./rust-photo-reader')
       : await import('./localSudokuReader');
   return readSudoku;

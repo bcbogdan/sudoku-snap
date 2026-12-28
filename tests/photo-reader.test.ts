@@ -15,20 +15,20 @@ initSync({
   module: readFileSync(new URL('../lib/scan-wasm/sudoku_scan_wasm_bg.wasm', import.meta.url)),
 });
 
-test('only the exact value "rust" selects the Rust scanner', async (t) => {
+test('the Rust scanner reads photos unless a build selects the previous one', async (t) => {
   const original = process.env.NEXT_PUBLIC_SUDOKU_SCANNER;
   t.after(() => {
     if (original === undefined) delete process.env.NEXT_PUBLIC_SUDOKU_SCANNER;
     else process.env.NEXT_PUBLIC_SUDOKU_SCANNER = original;
   });
-  process.env.NEXT_PUBLIC_SUDOKU_SCANNER = 'rust';
-  assert.equal(await loadPhotoReader(), rustScanner);
-  for (const value of ['', 'Rust', 'opencv', 'true']) {
+  process.env.NEXT_PUBLIC_SUDOKU_SCANNER = 'current';
+  assert.equal(await loadPhotoReader(), currentScanner);
+  for (const value of ['', 'rust', 'Current']) {
     process.env.NEXT_PUBLIC_SUDOKU_SCANNER = value;
-    assert.equal(await loadPhotoReader(), currentScanner, `"${value}"`);
+    assert.equal(await loadPhotoReader(), rustScanner, `"${value}"`);
   }
   delete process.env.NEXT_PUBLIC_SUDOKU_SCANNER;
-  assert.equal(await loadPhotoReader(), currentScanner);
+  assert.equal(await loadPhotoReader(), rustScanner);
 });
 
 test('every scan failure has a plain message', () => {

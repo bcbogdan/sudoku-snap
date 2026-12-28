@@ -128,8 +128,8 @@ WebAssembly the scanner is 142 KB, 82 KB compressed, including its weights.
 
 ## In the web app
 
-`NEXT_PUBLIC_SUDOKU_SCANNER=rust` at build time selects this scanner; anything else keeps OpenCV.js
-and Tesseract. `lib/photo-reader.ts` makes the choice, and neither build downloads the other's
+The web app uses this scanner. `NEXT_PUBLIC_SUDOKU_SCANNER=current` at build time selects OpenCV.js
+and Tesseract instead. `lib/photo-reader.ts` makes the choice, and neither build downloads the other's
 files. The main thread reads the photo's size from its header. A worker, one per photo, decodes it
 straight to the scanner's 1800 pixels and scans it. Stopping the worker cancels the scan.
 
