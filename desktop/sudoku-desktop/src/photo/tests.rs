@@ -159,3 +159,38 @@ fn scans_off_this_thread() {
     }
     panic!("the scan never finished");
 }
+
+#[test]
+fn a_photo_from_a_backup_is_turned_upright_again() {
+    let taken = read(fixture("original.jpeg"), keep_going).unwrap().upright;
+    let turned = taken.clone().turned(1);
+    let Source::Encoded(bytes) = encoded(turned.width, turned.height, &turned.rgba) else {
+        unreachable!()
+    };
+    let saved = |quarter_turns| Photo {
+        media_type: "image/png".into(),
+        bytes: bytes.to_vec(),
+        quarter_turns,
+    };
+    let opened = open_saved(saved(None)).unwrap();
+    assert_eq!(opened.found_turns, Some(3));
+    assert_eq!(opened.upright, taken);
+    let known = open_saved(saved(Some(3))).unwrap();
+    assert_eq!(known.found_turns, None);
+    assert_eq!(known.upright, taken);
+}
+
+#[test]
+fn a_saved_photo_that_cannot_be_read_is_shown_as_it_was_taken() {
+    let Source::Encoded(bytes) = encoded(400, 300, &[200; 400 * 300 * 4]) else {
+        unreachable!()
+    };
+    let photo = Photo {
+        media_type: "image/png".into(),
+        bytes: bytes.to_vec(),
+        quarter_turns: None,
+    };
+    let opened = open_saved(photo).unwrap();
+    assert_eq!(opened.found_turns, None);
+    assert_eq!((opened.upright.width, opened.upright.height), (400, 300));
+}

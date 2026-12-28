@@ -48,9 +48,10 @@ pub fn header(state: &State, colors: &Palette) -> El {
         Screen::Play(_) => Some((BadgeKind::InProgress, "In progress")),
         _ => None,
     };
-    // The page of a puzzle has its own title and actions, with more room for them.
-    let puzzle = state.puzzle().filter(|_| status.is_some());
-    let title = puzzle.map(|puzzle| {
+    let puzzle = state.puzzle();
+    // The page of a puzzle shows its title itself, with more room for it.
+    let titled = puzzle.filter(|_| status.is_some());
+    let title = titled.map(|puzzle| {
         text(puzzle.name.as_str())
             .key("title")
             .role("heading")
@@ -67,7 +68,7 @@ pub fn header(state: &State, colors: &Palette) -> El {
             .label(name)
     };
     let share = puzzle.map(|_| action("share", "Share", "Share puzzle").on_press(State::share));
-    let remove = matches!(state.screen, Screen::Review(_))
+    let remove = matches!(state.screen, Screen::Review(_) | Screen::Details(_))
         .then(|| action("remove", "Remove", "Remove puzzle").on_press(State::ask_to_remove));
     row()
         .key("header")
@@ -85,7 +86,7 @@ pub fn header(state: &State, colors: &Palette) -> El {
                 .gap(12.0)
                 .items_center()
                 .children(title)
-                .children(puzzle.map(|_| rename_button(colors)))
+                .children(titled.map(|_| rename_button(colors)))
                 .children(status.map(|(kind, label)| badge(kind, label, colors))),
         )
         .children(share)

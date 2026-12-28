@@ -104,3 +104,39 @@ fn everything_fits_the_smallest_window() {
     assert!(window.says("Add at least 17 clues before starting."));
     window.fits(&["board", "problem", "erase", "confirm"]);
 }
+
+#[test]
+fn a_restored_photo_is_turned_once_and_remembered() {
+    let home = Home::new();
+    home.add_draft("one", "Misty Cove");
+    let photo = std::fs::read(super::window::PHOTO).unwrap();
+    let database = rusqlite::Connection::open(home.database()).unwrap();
+    let sql = "INSERT INTO photos (puzzle_id, media_type, bytes) VALUES ('one', 'image/jpeg', ?)";
+    database.execute(sql, [photo]).unwrap();
+    let mut window = home.open();
+    window.press("one");
+    let saved = || home.store().photo("one").unwrap().unwrap().quarter_turns;
+    for _ in 0..3_000 {
+        window.settle();
+        if saved().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(saved(), Some(0));
+    assert!(window.says("Original Sudoku photo"));
+}
+
+#[test]
+fn the_hint_speaks_of_highlights_only_if_there_are_some() {
+    let home = Home::new();
+    home.add_draft("one", "Misty Cove");
+    let mut window = home.open();
+    window.press("one");
+    assert!(!window.says("Highlighted clues"));
+    assert!(window.says("Select a square"));
+    window.command('l');
+    home.sql("UPDATE puzzles SET uncertain = '[4]'");
+    window.press("one");
+    assert!(window.says("Highlighted clues need review."));
+}

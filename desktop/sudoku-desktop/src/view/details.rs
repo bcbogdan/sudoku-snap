@@ -32,26 +32,7 @@ pub fn details(screen: &DetailsScreen, width: f32, colors: &Palette) -> El {
         .child(overview(screen, width, colors))
         .child(primary_actions(&screen.attempts, colors))
         .child(statistics(&screen.attempts, width, colors))
-        .child(attempts(&screen.attempts, width, colors))
-        .child(
-            row()
-                .role("group")
-                .label("Puzzle actions")
-                .gap(GAP)
-                .child(
-                    Button::new("share", "Share puzzle")
-                        .icon(&icons::COPY)
-                        .build(colors)
-                        .on_press(State::share),
-                )
-                .child(
-                    Button::new("remove", "Remove puzzle")
-                        .icon(&icons::DELETE)
-                        .look(Look::Quiet)
-                        .build(colors)
-                        .on_press(State::ask_to_remove),
-                ),
-        );
+        .child(attempts(&screen.attempts, width, colors));
     col()
         .key("details")
         .w_full()

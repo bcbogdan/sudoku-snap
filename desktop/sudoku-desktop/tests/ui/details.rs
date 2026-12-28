@@ -1,6 +1,6 @@
 use rune::Key;
 
-use super::window::{Home, SMALLEST, has_state, missing_entries};
+use super::window::{Home, SMALLEST, missing_entries};
 
 /// Skews the counter that says how many moves there are, which leaves the moves readable.
 const SKEW: &str = "UPDATE attempts SET revision = revision + 5 WHERE id = 'one-attempt'";
@@ -117,8 +117,13 @@ fn everything_fits_the_smallest_window() {
         "history-toggle",
     ]);
     window.command('[');
-    window.fits(&["back", "title", "rename", "continue", "new-attempt"]);
-    window.tab_to("remove");
-    window.fits(&["share", "remove"]);
-    assert!(has_state(&window.node("remove"), "focused"));
+    window.fits(&[
+        "back",
+        "title",
+        "rename",
+        "continue",
+        "new-attempt",
+        "share",
+        "remove",
+    ]);
 }

@@ -1,4 +1,4 @@
-use rune::{El, Tx, col, el, row, text_input};
+use rune::{Align, El, Tx, col, el, row, text_input};
 
 use super::controls::{Button, CONTROL_HEIGHT, GAP, Look, alert, body, choice, heading, toggle};
 use crate::{
@@ -89,6 +89,7 @@ fn field(state: &State, label: &str, colors: &Palette) -> El {
         .key("field")
         .label(label)
         .single_line()
+        .align_y(Align::Center)
         .w(ROOM)
         .h(CONTROL_HEIGHT)
         .px(12.0)
