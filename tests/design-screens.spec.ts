@@ -9,6 +9,7 @@ import {
   screenIds,
   seedDesignScreens,
 } from './design-screen-fixtures';
+import { scannerAsset } from './support/scanner';
 
 const resolveDependency = createRequire(path.resolve('package.json'));
 const axePath = resolveDependency.resolve('axe-core/axe.min.js');
@@ -563,7 +564,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
     // Leave the request paused: cancelling terminates its worker and invalidates the route.
     const holdReader = () => observed();
-    await page.route('**/vendor/opencv.js', holdReader);
+    await page.route(scannerAsset, holdReader);
     try {
       await page.goto('/?new');
       await page
@@ -579,9 +580,9 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(app.getByRole('alert')).toHaveCount(0);
       await capture(page, info, 'scan-cancelled');
     } finally {
-      await page.unroute('**/vendor/opencv.js', holdReader);
+      await page.unroute(scannerAsset, holdReader);
     }
-    await page.route('**/vendor/opencv.js', (route) => route.abort());
+    await page.route(scannerAsset, (route) => route.abort());
     await page.goto('/?new');
     await page
       .getByLabel('Choose a Sudoku photo', { exact: true })
