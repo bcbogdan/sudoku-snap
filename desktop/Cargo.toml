@@ -1,5 +1,5 @@
 [workspace]
-members = ["sudoku-desktop"]
+members = ["sudoku-desktop", "sudoku-store"]
 resolver = "3"
 
 [workspace.package]
@@ -10,6 +10,8 @@ rust-version = "1.99"
 # Rune is pre-release, so it is pinned to one commit, never a branch.
 rune = { git = "https://github.com/anomalyco/rune", rev = "a0965e8561524d713f4d509bae93ca9874de1e9c" }
 sudoku-core = { path = "../crates/sudoku-core" }
+sudoku-scan = { path = "../crates/sudoku-scan" }
+sudoku-store = { path = "sudoku-store" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
