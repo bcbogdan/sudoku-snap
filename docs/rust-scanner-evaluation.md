@@ -12,7 +12,7 @@ on a shared Linux machine, so times are rough.
 | No regression on a case the browser scanner reads correctly | Pass: all 8 such fixtures, 10 development photos |
 | Fewer unflagged wrong cells on new images                   | Pass: 0 against 64 on 20 development photos      |
 
-The gate still has to be confirmed on the separate evaluation photos. The weakest case is
+The separate evaluation photos below confirm it. The weakest case is
 `rozet-rendered`, which neither scanner reads fully: 76 cells right against 78 for the browser
 scanner, with every error flagged. Its rotated and blurred copies score 78 and 80 against 77
 and 78.
@@ -75,6 +75,27 @@ to find weaknesses, so they do not measure accuracy independently.
 With sideways photos turned upright first, the browser scanner reads 14 of 20 without error and
 has 30 unflagged wrong cells. Turned in all four directions and reduced to 1600 and 800 pixels,
 the photos gave the Rust scanner no unflagged error.
+
+## Evaluation photos
+
+Twenty-six real puzzles and nine other images, scanned once at `14bbbf4` by someone other than
+the scanner's author, who was not given them. They are not part of this repository.
+
+|                                  | Browser  | Rust     |
+| -------------------------------- | -------- | -------- |
+| Clue-only puzzles read perfectly | 12 of 25 | 21 of 25 |
+| Puzzles with no reading          | 5        | 0        |
+| Wrong digits (unflagged)         | 46 (19)  | 1 (0)    |
+| Missed clues (unflagged)         | 180 (86) | 13 (7)   |
+| Other images rejected            | 8 of 9   | 9 of 9   |
+
+Wrong and missed cells leave out the puzzles with no reading. The seven unflagged misses are in
+four blurred or faint low-resolution photos. One more puzzle was already filled in by hand: the
+Rust scanner got one cell wrong there, flagged, along with 55 correct ones.
+
+Twenty-four of the puzzles come from `wichtounet/sudoku_dataset`, as do most development photos,
+from different phones. They say little about books, screens or recent phones, and may include
+some of the thumbnails mentioned below.
 
 ## Synthetic pages
 
