@@ -7,13 +7,29 @@ publish = false
 
 [dependencies]
 rune = { workspace = true, features = ["native-file-dialog", "woff2"] }
+serde.workspace = true
+serde_json.workspace = true
 sudoku-core.workspace = true
+sudoku-scan.workspace = true
+sudoku-store.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "ui"
+path = "tests/ui/main.rs"
 
 [lints]
 workspace = true
 
 [package.metadata.rune.bundle]
-name = "Sudoku"
-id = "app.sudoku.trial"
+name = "Sudoku Snap"
+id = "app.sudokusnap.desktop"
+copyright = "Sudoku Snap"
+# `bundle.sh` picks icon.icns on macOS, which takes no SVG.
+icon = "icon/icon.svg"
 # The font licence must travel with the fonts.
 resources = ["../../public/fonts/OFL.txt"]

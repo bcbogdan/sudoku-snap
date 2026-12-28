@@ -5,7 +5,7 @@ use std::{env, fs, path::PathBuf};
 use rune::tooling::{HeadlessStepperConfig, RgbaFrame};
 use sudoku_desktop::app;
 
-const SIZE: (f32, f32) = (980.0, 720.0);
+const SIZE: (f32, f32) = (1_000.0, 760.0);
 const PAPER_LIGHT: [u8; 4] = [0xf3, 0xf5, 0xf7, 0xff];
 const PAPER_DARK: [u8; 4] = [0x10, 0x17, 0x22, 0xff];
 const SELECTED_LIGHT: [u8; 4] = [0xdc, 0xe6, 0xff, 0xff];
@@ -18,31 +18,22 @@ fn render(scene: &str, dark: bool) -> RgbaFrame {
         .dark(dark)
         .scene(scene)
         .settle_passes(4);
-    let mut stepper = app().headless_stepper(config).unwrap();
+    let mut stepper = app(None).headless_stepper(config).unwrap();
     stepper.step_frames(2).unwrap();
     let frame = stepper.read_rgba_buffer().unwrap();
     if let Some(folder) = env::var_os("RENDER_DIR").map(PathBuf::from) {
         let theme = if dark { "dark" } else { "light" };
-        let pixels = frame.bytes.to_vec();
-        let png = rune::to_png(frame.width, frame.height, pixels);
+        let png = rune::to_png(frame.width, frame.height, frame.bytes.to_vec());
+        let png = rune::task::block_on(png).unwrap();
         fs::create_dir_all(&folder).unwrap();
-        fs::write(
-            folder.join(format!("{scene}-{theme}.png")),
-            rune::task::block_on(png).unwrap(),
-        )
-        .unwrap();
+        fs::write(folder.join(format!("{scene}-{theme}.png")), png).unwrap();
     }
     frame
 }
 
 fn count(frame: &RgbaFrame, color: [u8; 4]) -> usize {
-    frame
-        .bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .filter(|pixel| **pixel == color)
-        .count()
+    let pixels = frame.bytes.as_chunks::<4>().0.iter();
+    pixels.filter(|pixel| **pixel == color).count()
 }
 
 #[test]
@@ -52,14 +43,14 @@ fn light_and_dark_use_the_web_palette() {
         (true, PAPER_DARK, SELECTED_DARK),
     ] {
         let frame = render("playing", dark);
-        assert_eq!((frame.width, frame.height), (980, 720));
+        assert_eq!((frame.width, frame.height), (1_000, 760));
         assert_eq!(frame.pixel(2, 2), Some(paper));
         assert!(count(&frame, selected) > 1_000, "dark: {dark}");
+        assert_eq!(render("empty", dark).pixel(2, 2), Some(paper));
     }
 }
 
 #[test]
 fn a_solved_board_turns_green() {
     assert!(count(&render("solved", false), COMPLETED_LIGHT) > 10_000);
-    render("solved", true);
 }

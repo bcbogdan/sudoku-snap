@@ -6,11 +6,25 @@ on:
     paths:
       - desktop/**
       - crates/sudoku-core/**
+      - crates/sudoku-scan/**
+      - tests/fixtures/**
+      - benchmarks/fixtures/persistence.json
+      - benchmarks/fixtures/backup/**
+      - public/fonts/**
+      - app/styles/**
+      - app/components/Icon.tsx
       - .github/workflows/desktop.yml
   pull_request:
     paths:
       - desktop/**
       - crates/sudoku-core/**
+      - crates/sudoku-scan/**
+      - tests/fixtures/**
+      - benchmarks/fixtures/persistence.json
+      - benchmarks/fixtures/backup/**
+      - public/fonts/**
+      - app/styles/**
+      - app/components/Icon.tsx
       - .github/workflows/desktop.yml
 
 permissions:
@@ -27,7 +41,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: desktop
@@ -48,3 +62,18 @@ jobs:
         with:
           name: desktop-renders-${{ matrix.os }}
           path: desktop-renders/
+      - name: Install the packager from the Rune commit in Cargo.toml
+        run: |
+          commit=$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+          cargo install --locked --git https://github.com/anomalyco/rune --rev "$commit" rune-cli
+      - run: ./bundle.sh ../desktop-bundle
+      - name: Install the package and check that everything it opens is there
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install --yes xvfb ./../desktop-bundle/*.deb
+          SUDOKU_DATA_DIR=$(mktemp -d) timeout 10 xvfb-run -a sudoku-desktop || test $? -eq 124
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sudoku-snap-${{ matrix.os }}
+          path: desktop-bundle/
+          if-no-files-found: error

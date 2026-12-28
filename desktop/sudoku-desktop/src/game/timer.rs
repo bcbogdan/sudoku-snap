@@ -72,6 +72,13 @@ impl PlayTimer {
         self.unsaved.len()
     }
 
+    pub fn unsaved_ms(&self) -> u64 {
+        self.unsaved
+            .iter()
+            .map(|stretch| stretch.end() - stretch.start())
+            .sum()
+    }
+
     pub fn mark_saved(&mut self) {
         self.unsaved.pop_front();
     }
