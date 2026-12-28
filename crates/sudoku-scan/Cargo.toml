@@ -1,0 +1,13 @@
+[package]
+name = "sudoku-scan"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+
+[features]
+# Lets the digit trainer prepare samples and run layers exactly as the scanner does.
+training = []
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

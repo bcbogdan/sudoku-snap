@@ -1,13 +1,12 @@
 // Run: npx tsx tests/ocr-evaluation.mts [report.json]. Accuracy failures are reported, not asserted.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { build } from 'vite';
 import { chromium } from '@playwright/test';
 import { parseRows, scoreBoard, scoreExtraction } from './ocr-evaluation-metrics';
+import { serveReader } from './support/browser-reader';
 
 const root = process.cwd();
 const directory = path.join(root, 'tests/fixtures/ocr-evaluation');
@@ -20,6 +19,7 @@ const sourceFiles = [
   'lib/sudoku-reader-protocol.ts',
   'tests/ocr-evaluation.mts',
   'tests/ocr-evaluation-metrics.ts',
+  'tests/support/browser-reader.ts',
 ];
 const hashSources = async () =>
   Object.fromEntries(
@@ -60,48 +60,7 @@ for (const id of ['original', 'dark-highlighted'])
 for (const id of ['blank', 'text-only'])
   cases.push({ id, file: '', expected: [], group: 'synthetic-negative', variants: ['identity'] });
 
-const output = await mkdtemp(
-  path.join(process.env.OCR_EVALUATION_TEMP_DIR ?? '/tmp/opencode', 'ocr-evaluation-'),
-);
-await build({
-  configFile: false,
-  publicDir: false,
-  build: {
-    outDir: output,
-    lib: {
-      entry: path.join(root, 'lib/localSudokuReader.ts'),
-      formats: ['es'],
-      fileName: () => 'reader.js',
-    },
-    minify: true,
-  },
-});
-const server = createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url!, 'http://localhost');
-    if (url.pathname === '/') return void res.end('<title>Production OCR evaluation</title>');
-    const base = url.pathname.startsWith('/vendor/') ? path.join(root, 'public') : output;
-    const file = path.resolve(base, `.${url.pathname}`);
-    if (!file.startsWith(`${base}/`)) throw new Error('Invalid path');
-    res.setHeader(
-      'Content-Type',
-      file.endsWith('.js')
-        ? 'application/javascript'
-        : file.endsWith('.wasm')
-          ? 'application/wasm'
-          : 'application/octet-stream',
-    );
-    res.end(await readFile(file));
-  } catch {
-    res.statusCode = 404;
-    res.end();
-  }
-});
-const port = Number(process.env.OCR_EVALUATION_PORT ?? 3192);
-await new Promise<void>((resolve, reject) => {
-  server.once('error', reject);
-  server.listen(port, '127.0.0.1', resolve);
-});
+const reader = await serveReader(Number(process.env.OCR_EVALUATION_PORT ?? 3192));
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 const samples = [];
 const captureDirectory = process.env.OCR_EVALUATION_CAPTURE_DIR;
@@ -127,7 +86,7 @@ try {
       page.on('response', (response) => {
         if (response.status() >= 400) networkErrors.push(`${response.status()} ${response.url()}`);
       });
-      await page.goto(`http://127.0.0.1:${port}`);
+      await page.goto(reader.url);
       const result = await page.evaluate(
         async ({ image, variant, id, capture }) => {
           const extracted: number[] = [];
@@ -387,7 +346,5 @@ try {
   // Infrastructure failures still exit nonzero; known accuracy failures belong in the report.
 } finally {
   await browser?.close();
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
+  await reader.close();
 }

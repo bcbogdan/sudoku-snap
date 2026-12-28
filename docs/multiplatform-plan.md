@@ -50,7 +50,7 @@ about 7 ms at 200 moves and 43 ms at 1,000.
 crates/
   sudoku-core/      rules, solver, history, timing, share links, backup format
   sudoku-wasm/      thin browser binding
-  sudoku-vision/    photo pixels -> 81 cells + confidence (phase 4)
+  sudoku-scan/      photo pixels -> 81 cells + confidence (phase 4)
 desktop/            separate Cargo workspace
   sudoku-store/     SQLite persistence
   sudoku-desktop/   Rune app
@@ -203,6 +203,9 @@ scanner reads correctly; fewer confident wrong digits than today on the new phot
 
 If it fails, desktop ships with manual entry, share links and backup import. Web keeps
 its current scanner until the new one passes the same gate in browsers.
+
+**Outcome:** `crates/sudoku-scan` passes on the fixtures, the development photos and the separate
+evaluation photos. See `docs/rust-scanner-evaluation.md`.
 
 ### Phase 5: Rune trial
 

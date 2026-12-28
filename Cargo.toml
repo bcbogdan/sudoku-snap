@@ -1,6 +1,13 @@
 [workspace]
-members = ["crates/sudoku-core", "crates/sudoku-wasm"]
+members = ["crates/digit-trainer", "crates/sudoku-core", "crates/sudoku-scan", "crates/sudoku-wasm"]
 resolver = "3"
+
+# Unoptimized image processing would make its tests take minutes.
+[profile.dev.package.sudoku-scan]
+opt-level = 2
+
+[profile.dev.package.digit-trainer]
+opt-level = 2
 
 # Sudoku rules are cheap; download size matters more than peak speed.
 [profile.wasm]
