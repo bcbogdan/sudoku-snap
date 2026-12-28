@@ -7,7 +7,9 @@ JavaScript maximum safe integer (9,007,199,254,740,991), nonnegative. Invalid
 external data returns structured `error::Error` or a serde decoding error.
 
 Modules: `board` (validated 81 cells, indices, digits, nine-bit notes), `solver`
-(MRV, solution count capped at two), `puzzle` (draft/finalized), `attempt`
+(MRV, solution count capped at two), `technique` and `difficulty` (solving as a person
+would, and the level that takes), `generator` (seeded puzzles of a chosen level; see
+`docs/puzzle-generator.md`), `puzzle` (draft/finalized), `attempt`
 (immutable candidate transitions and append-only snapshots), `sharing` (v1 and
 legacy codecs), `time`, `record` (explicit schema-v1 JSON DTOs).
 

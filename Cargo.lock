@@ -524,6 +524,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sudoku-scan-wasm"
+version = "0.1.0"
+dependencies = [
+ "sudoku-scan",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "sudoku-wasm"
 version = "0.1.0"
 dependencies = [

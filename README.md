@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The home screen lists saved puzzles. Selecting a puzzle opens its most recently started attempt directly, including completed attempts in read-only mode. Puzzles without attempts open for review or on their details screen. Use “All attempts” from the board to view older attempts or start a new one. Choose **New puzzle** to upload or paste a clear, upright photo, or enter clues by hand. Paste a copied image with your device’s Paste command (Cmd+V / Ctrl+V on desktop), or choose **Paste image** and allow clipboard access if prompted. Pasted photos follow the same local recognition, 20 MB limit, review and saving flow as uploads. Each creation receives a random name and timestamp, and is immediately stored as an editable draft. The photo and recognized clues stay in IndexedDB on this browser/device.
+Open http://localhost:3000. The home screen lists saved puzzles. Selecting a puzzle opens its most recently started attempt directly, including completed attempts in read-only mode. Puzzles without attempts open for review or on their details screen. Use “All attempts” from the board to view older attempts or start a new one. Choose **New puzzle** to upload or paste a clear, upright photo, or enter clues by hand. Paste a copied image with your device’s Paste command (Cmd+V / Ctrl+V on desktop), or choose **Paste image** and allow clipboard access if prompted. Pasted photos follow the same local recognition, 20 MB limit, review and saving flow as uploads. Or pick a difficulty under **No puzzle to hand?** and choose **Make a puzzle** to start playing a generated one straight away; see [how levels are defined](docs/puzzle-generator.md). Each creation receives a random name and timestamp, and photo or typed puzzles are immediately stored as editable drafts. The photo and recognized clues stay in IndexedDB on this browser/device.
 
 Review the clues in the full-width board view, then confirm to start an attempt. For photo drafts, expand **Compare original photo** and zoom to inspect the saved source while correcting clues. **Cancel reading** stops photo processing without saving an unfinished draft. A puzzle must have exactly one solution and at least one empty cell. Confirmed original clues are immutable. The puzzle detail screen lists every attempt and lets you resume one or start another independently.
 
@@ -58,13 +58,18 @@ planned desktop app; see the [multiplatform plan](docs/multiplatform-plan.md).
 `crates/sudoku-wasm` exposes it to the browser. Its compiled output is committed in
 `lib/core-wasm`, so running or deploying the web app needs no Rust toolchain.
 
-After changing either crate, run `npm run build:wasm`. It needs the toolchain in
+After changing any of these crates, run `npm run build:wasm`. It needs the toolchain in
 `rust-toolchain.toml` and a matching `wasm-bindgen-cli`; CI fails if the output is stale.
 
 The previous TypeScript engine remains for now as a fallback: build with
 `NEXT_PUBLIC_SUDOKU_ENGINE=typescript`. Both engines read and write the same saved games.
 
 OpenCV and Tesseract use their own Wasm runtimes for local OCR, served from `public/vendor`.
+
+A Rust scanner, `crates/sudoku-scan`, can replace them but is off by default. Build with
+`NEXT_PUBLIC_SUDOKU_SCANNER=rust` to use it, and set the same variable when running
+`npm run test:e2e`. Its Wasm is a separate download in `lib/scan-wasm`, fetched only when a photo
+is scanned. See [the scanner evaluation](docs/rust-scanner-evaluation.md#in-the-web-app).
 
 See [the engine/storage contract](docs/web-core-rollout.md) and
 [validation and performance](docs/core-correctness-performance.md).

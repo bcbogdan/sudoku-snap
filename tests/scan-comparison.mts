@@ -8,6 +8,8 @@
 //     --report report.json
 //
 // --upright turns sideways photos first, --only-new skips the slower browser scanner.
+// --web adds the Rust scanner as the web app runs it: the untouched file is decoded, reduced and
+// read by the browser. Its table column shows the first scan, the report also a second one.
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +17,7 @@ import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import { scoreBoard } from './ocr-evaluation-metrics';
 import { fixtureCases, photoCases, type ScanCase } from './scan-comparison-cases';
+import { failedDownload, failedScan, unreadableFile } from '../lib/photo-scan-messages';
 import { serveReader } from './support/browser-reader';
 
 interface Scan {
@@ -25,6 +28,8 @@ interface Scan {
   addedKilobytes: number | null;
   quarterTurns?: number;
   confidence?: number[];
+  /** The same photo again, once the browser has the scanner's files. */
+  laterMilliseconds?: number;
 }
 
 const { values: options } = parseArgs({
@@ -34,6 +39,7 @@ const { values: options } = parseArgs({
     report: { type: 'string' },
     upright: { type: 'boolean' },
     'only-new': { type: 'boolean' },
+    web: { type: 'boolean' },
   },
 });
 if (options.negatives && !options.labels) throw new Error('--negatives needs --labels.');
@@ -49,9 +55,11 @@ execFileSync(
 const temporary = await mkdtemp(
   path.join(process.env.OCR_EVALUATION_TEMP_DIR ?? '/tmp/opencode', 'scan-comparison-'),
 );
-const reader = await serveReader(Number(process.env.OCR_EVALUATION_PORT ?? 3193));
+const port = Number(process.env.OCR_EVALUATION_PORT ?? 3193);
+const reader = await serveReader(port);
+const webReader = options.web ? await serveReader(port + 1, 'rust') : null;
 const browser = await chromium.launch({ headless: true });
-const results: (ScanCase & { current: Scan | null; next: Scan })[] = [];
+const results: (ScanCase & { current: Scan | null; next: Scan; web: Scan | null })[] = [];
 try {
   for (const item of cases) {
     const pixels = path.join(temporary, 'pixels.png');
@@ -60,13 +68,21 @@ try {
       .trim()
       .split('\n');
     const next: Scan = JSON.parse(line);
-    const current = options['only-new'] ? null : await scanInBrowser(browser, pixels);
-    results.push({ ...item, current, next });
+    const current = options['only-new'] ? null : await scanInBrowser(browser, reader.url, pixels);
+    // Only drawn or altered cases have no file of their own to open.
+    const untouched = item.variant === 'identity' && !(options.upright && item.quarterTurns);
+    const photo = untouched && item.file ? item.file : pixels;
+    const web = webReader && (await scanInBrowser(browser, webReader.url, photo, 2));
+    // Otherwise a scanner that never ran would pass for one that refused the image.
+    if (web?.error && [failedDownload, failedScan, unreadableFile].includes(web.error))
+      throw new Error(`${item.id}: ${web.error}`);
+    results.push({ ...item, current, next, web });
     console.error(`${results.length}/${cases.length} ${item.id}`);
   }
 } finally {
   await browser.close();
   await reader.close();
+  await webReader?.close();
   await rm(temporary, { recursive: true, force: true });
 }
 
@@ -79,10 +95,11 @@ if (options.report)
         commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         measuredAt: new Date().toISOString(),
         upright: Boolean(options.upright),
-        photos: results.map(({ file, current, next, ...item }) => ({
+        photos: results.map(({ file, current, next, web, ...item }) => ({
           ...item,
           current: current && { ...current, score: summarize(item.expected, current) },
           new: { ...next, score: summarize(item.expected, next) },
+          web: web && { ...web, score: summarize(item.expected, web) },
         })),
       },
       null,
@@ -135,16 +152,22 @@ async function decode(browser: Browser, item: ScanCase): Promise<Buffer> {
   }
 }
 
-async function scanInBrowser(browser: Browser, pixels: string): Promise<Scan> {
+async function scanInBrowser(
+  browser: Browser,
+  url: string,
+  photo: string,
+  repeats = 1,
+): Promise<Scan> {
   const context = await browser.newContext();
   try {
     await context.addInitScript('window.__name = (value) => value');
     const page = await context.newPage();
-    await page.goto(reader.url);
-    const image = (await readFile(pixels)).toString('base64');
+    await page.goto(url);
+    const image = (await readFile(photo)).toString('base64');
     await page.evaluate((image) => {
       const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
-      Object.assign(window, { photo: new File([bytes], 'photo.png', { type: 'image/png' }) });
+      // Browsers recognise images by their content.
+      Object.assign(window, { photo: new File([bytes], 'photo', { type: 'image/png' }) });
     }, image);
     const before = await browserMemory();
     let peak = before;
@@ -156,24 +179,27 @@ async function scanInBrowser(browser: Browser, pixels: string): Promise<Scan> {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     })();
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (repeats) => {
       const entry = '/reader.js';
       const { readSudoku } = await import(/* @vite-ignore */ entry);
-      const started = performance.now();
-      const finish = (board: number[] | null, uncertain: number[], error: string | null) => ({
-        board,
-        uncertain,
-        error,
-        milliseconds: performance.now() - started,
-      });
-      try {
-        const { photo } = window as unknown as { photo: File };
-        const { board, uncertain } = await readSudoku(photo, () => {});
-        return finish(board, uncertain, null);
-      } catch (error) {
-        return finish(null, [], error instanceof Error ? error.message : String(error));
-      }
-    });
+      const { photo } = window as unknown as { photo: File };
+      const read = async (): Promise<Omit<Scan, 'addedKilobytes'>> => {
+        const started = performance.now();
+        try {
+          const { board, uncertain, quarterTurns } = await readSudoku(photo, () => {});
+          const milliseconds = performance.now() - started;
+          return { board, uncertain, quarterTurns, error: null, milliseconds };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          const milliseconds = performance.now() - started;
+          return { board: null, uncertain: [], error: message, milliseconds };
+        }
+      };
+      const first = await read();
+      for (let again = 1; again < repeats; again++)
+        first.laterMilliseconds = (await read()).milliseconds;
+      return first;
+    }, repeats);
     running = false;
     await sampling;
     return {
@@ -239,6 +265,24 @@ function summarize(expected: number[] | null, scan: Scan): Summary {
   };
 }
 
+/** What a player would see differently: digits, flags, or whether there is a board at all. */
+function differencesBetween(native: Scan, web: Scan): string[] {
+  if (!native.board || !web.board)
+    return Boolean(native.board) === Boolean(web.board)
+      ? []
+      : [`new ${native.error ?? 'read it'}, web ${web.error ?? 'read it'}`];
+  const nativeBoard = native.board;
+  return web.board.flatMap((digit, cell) => {
+    const flags = [native, web].map(({ uncertain }) => uncertain.includes(cell));
+    return digit === nativeBoard[cell] && flags[0] === flags[1]
+      ? []
+      : [
+          `cell ${cell} new ${nativeBoard[cell]}${flags[0] ? '?' : ''}` +
+            ` web ${digit}${flags[1] ? '?' : ''}`,
+        ];
+  });
+}
+
 function printTable() {
   const cell = (expected: number[] | null, scan: Scan | null) => {
     if (!scan) return ['', '', '', '', ''];
@@ -263,11 +307,13 @@ function printTable() {
       'case',
       ...headings.map((name) => `current ${name}`),
       ...headings.map((name) => `new ${name}`),
+      ...(options.web ? headings.map((name) => `web ${name}`) : []),
     ],
-    ...results.map(({ id, expected, current, next }) => [
+    ...results.map(({ id, expected, current, next, web }) => [
       id,
       ...cell(expected, current),
       ...cell(expected, next),
+      ...(options.web ? cell(expected, web) : []),
     ]),
   ];
   rows.splice(
@@ -278,9 +324,18 @@ function printTable() {
   console.log('Missed clues and wrong digits: total (not flagged uncertain).\n');
   for (const row of rows) console.log(`| ${row.join(' | ')} |`);
 
+  if (options.web) {
+    const changed = results.flatMap(({ id, next, web }) => {
+      const differences = web ? differencesBetween(next, web) : [];
+      return differences.length ? [`${id}: ${differences.join('; ')}`] : [];
+    });
+    console.log(`\n${changed.length} of ${results.length} differ between new and web.`);
+    for (const line of changed) console.log(line);
+  }
+
   console.log('');
   for (const group of [...new Set(results.map(({ group }) => group)), 'all'])
-    for (const scanner of ['current', 'next'] as const) {
+    for (const scanner of ['current', 'next', 'web'] as const) {
       const scans = results
         .filter((result) => group === 'all' || result.group === group)
         .flatMap(({ expected, [scanner]: scan }) => (scan ? [summarize(expected, scan)] : []));
@@ -290,7 +345,7 @@ function printTable() {
       const boards = scans.filter((scan) => scan.rejected === null);
       const negatives = scans.filter((scan) => scan.rejected !== null);
       console.log(
-        `${group}, ${scanner === 'next' ? 'new' : 'current'}: ` +
+        `${group}, ${scanner === 'next' ? 'new' : scanner}: ` +
           `${boards.filter((scan) => scan.exact === 81).length}/${boards.length} boards perfect, ` +
           `${boards.filter((scan) => scan.exact === null).length} not read, ` +
           `${sum('missed')} (${sum('silentlyMissed')}) missed, ` +

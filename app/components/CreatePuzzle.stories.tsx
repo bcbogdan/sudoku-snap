@@ -13,7 +13,7 @@ const meta = {
       </StoryFrame>
     ),
   ],
-  args: { busy: false, onUpload: fn(), onPasteImage: fn(), onCreateManual: fn() },
+  args: { busy: false, onUpload: fn(), onPasteImage: fn(), onCreateManual: fn(), onGenerate: fn() },
 } satisfies Meta<typeof CreatePuzzle>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -32,6 +32,10 @@ export const Default: Story = {
     await expect(args.onPasteImage).toHaveBeenCalledOnce();
     await userEvent.click(canvas.getByRole('button', { name: 'Enter clues by hand' }));
     await expect(args.onCreateManual).toHaveBeenCalledOnce();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Hard' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make a puzzle' }));
+    await expect(args.onGenerate).toHaveBeenCalledOnce();
+    await expect(args.onGenerate).toHaveBeenCalledWith('hard');
   },
 };
 export const Saving: Story = {
@@ -45,6 +49,7 @@ export const Saving: Story = {
     }
     await expect(args.onPasteImage).not.toHaveBeenCalled();
     await expect(args.onCreateManual).not.toHaveBeenCalled();
+    await expect(args.onGenerate).not.toHaveBeenCalled();
   },
 };
 export const Mobile: Story = {
@@ -58,5 +63,43 @@ export const Reading: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Cancel reading' }));
     await expect(args.onCancel).toHaveBeenCalledOnce();
+  },
+};
+
+export const Generating: Story = {
+  args: {
+    busy: true,
+    task: 'generate',
+    notice: 'Making your puzzle. Level: Expert…',
+    onCancel: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Making your puzzle');
+    await expect(canvas.getByLabelText('Choose a Sudoku photo', { exact: true })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Enter clues by hand' })).toBeDisabled();
+    const make = canvas.getByRole('button', { name: 'Make a puzzle' });
+    await userEvent.click(make);
+    await expect(args.onGenerate).not.toHaveBeenCalled();
+    await expect(make).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onCancel).toHaveBeenCalledOnce();
+  },
+};
+export const GenerationFailed: Story = {
+  args: {
+    task: 'generate',
+    failed: true,
+    notice: 'Could not load the game. Check your connection and try again.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Check your connection');
+    await expect(canvas.getByRole('button', { name: 'Make a puzzle' })).toBeEnabled();
+    await expect(canvasElement.querySelector('.kit-photo-drop')).toHaveAttribute(
+      'data-invalid',
+      'false',
+    );
   },
 };

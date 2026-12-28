@@ -1,0 +1,14 @@
+[package]
+name = "sudoku-scan-wasm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sudoku-scan = { path = "../sudoku-scan" }
+# The wasm-bindgen CLI must match exactly; scripts/build-wasm.mjs checks it.
+wasm-bindgen = "=0.2.104"
