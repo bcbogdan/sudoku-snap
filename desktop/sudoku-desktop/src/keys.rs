@@ -1,29 +1,57 @@
-//! What each key press means on the board.
+//! What each key press means.
 
 use rune::{Key, KeyEvent, Mods};
 use sudoku_core::board::Digit;
 
-use crate::game::Direction;
+use crate::cell::Direction;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
     Move(Direction),
     Digit(Digit),
     Erase,
-    Undo,
     ToggleNotes,
-    OpenImage,
+    App(Command),
+}
+
+/// What the menus and the keyboard can both ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    NewPuzzle,
+    OpenPhoto,
+    ShowLibrary,
+    Undo,
+    Preferences,
+    Close,
+    Quit,
+}
+
+const COMMANDS: [(char, Command); 7] = [
+    ('n', Command::NewPuzzle),
+    ('o', Command::OpenPhoto),
+    ('l', Command::ShowLibrary),
+    ('z', Command::Undo),
+    (',', Command::Preferences),
+    ('w', Command::Close),
+    ('q', Command::Quit),
+];
+
+impl Command {
+    /// The key that goes with Command on a Mac and Control elsewhere.
+    pub fn key(self) -> char {
+        COMMANDS
+            .into_iter()
+            .find(|(_, command)| *command == self)
+            .map_or(' ', |(key, _)| key)
+    }
 }
 
 pub fn shortcut(event: &KeyEvent) -> Option<Shortcut> {
     if only_primary(event.mods) {
-        return if event.is_command('z') {
-            Some(Shortcut::Undo)
-        } else if event.is_command('o') {
-            Some(Shortcut::OpenImage)
-        } else {
-            None
-        };
+        return COMMANDS
+            .into_iter()
+            .find(|(key, _)| event.is_command(*key))
+            .map(|(_, command)| Shortcut::App(command));
     }
     let Mods {
         shift,
@@ -128,7 +156,7 @@ mod tests {
             },
         ];
         for mods in modifiers {
-            for key in [text("5"), Key::Command('5'), text("n"), Key::Command('n')] {
+            for key in [text("5"), Key::Command('5'), text("n")] {
                 assert_eq!(press(key.clone(), mods), None, "{key:?} with {mods:?}");
             }
             for key in [Key::Left, Key::Backspace, Key::Delete] {
@@ -152,11 +180,11 @@ mod tests {
 
     #[test]
     fn commands_need_exactly_the_primary_modifier() {
-        assert_eq!(press(Key::Command('z'), primary()), Some(Shortcut::Undo));
-        assert_eq!(
-            press(Key::Command('o'), primary()),
-            Some(Shortcut::OpenImage)
-        );
+        for (key, command) in COMMANDS {
+            let pressed = press(Key::Command(key), primary());
+            assert_eq!(pressed, Some(Shortcut::App(command)));
+            assert_eq!(command.key(), key);
+        }
         let redo = Mods {
             shift: true,
             ..primary()

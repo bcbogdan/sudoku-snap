@@ -9,9 +9,15 @@ rust-version = "1.99"
 [workspace.dependencies]
 # Rune is pre-release, so it is pinned to one commit, never a branch.
 rune = { git = "https://github.com/anomalyco/rune", rev = "a0965e8561524d713f4d509bae93ca9874de1e9c" }
+# Bundled, so every system runs the same SQLite.
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sudoku-core = { path = "../crates/sudoku-core" }
 sudoku-scan = { path = "../crates/sudoku-scan" }
 sudoku-store = { path = "sudoku-store" }
+tempfile = "3"
+uuid = { version = "1.18", features = ["v4"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

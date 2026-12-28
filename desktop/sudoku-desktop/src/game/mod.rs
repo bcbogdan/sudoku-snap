@@ -4,127 +4,78 @@ mod event;
 mod store;
 mod timer;
 
-use std::fmt;
+use std::rc::Rc;
 
 use sudoku_core::{
-    board::{CellIndex, Digit, NoteSet, peers},
+    board::{Board, CellIndex, Digit},
     puzzle::FinalizedPuzzle,
-    record::PositionRecord,
+    record::{AttemptRecord, PositionRecord},
     session::{Command, CommandContext, Session},
 };
+use sudoku_store::{Result, StoreError};
 
-pub use event::{Event, place};
-pub use store::{AttemptStore, MemoryStore, StoreError};
+use crate::cell::{Cell, Direction, Flag, neighbour};
+
+pub use event::{Event, time_label};
+pub use store::AttemptStore;
 use timer::PlayTimer;
 pub use timer::Suspension;
 
-pub const SIDE: usize = 9;
-pub const CELLS: usize = SIDE * SIDE;
-
-#[derive(Debug)]
-pub enum GameError {
-    Rules(sudoku_core::error::Error),
-    Store(StoreError),
-}
-
-impl fmt::Display for GameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Rules(error) => error.fmt(f),
-            Self::Store(error) => error.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for GameError {}
-
-impl From<sudoku_core::error::Error> for GameError {
-    fn from(error: sudoku_core::error::Error) -> Self {
-        Self::Rules(error)
-    }
-}
-
-impl From<StoreError> for GameError {
-    fn from(error: StoreError) -> Self {
-        Self::Store(error)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-/// Everything the view needs to draw and describe one cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Cell {
-    pub index: CellIndex,
-    pub value: Digit,
-    pub notes: NoteSet,
-    pub given: bool,
-    pub mistake: bool,
-    pub selected: bool,
-    pub peer: bool,
-    pub matches_selection: bool,
-}
+/// Play time waits this long to be saved, so an idle board does not write every second. Moves
+/// and pauses save it at once.
+const SAVE_TIME_EVERY_MS: u64 = 5_000;
 
 #[derive(Debug)]
 pub struct Game<S> {
     puzzle: FinalizedPuzzle,
     session: Session,
-    store: S,
+    store: Rc<S>,
     timer: PlayTimer,
+    /// Play time as last saved, which may include time from another window.
+    saved_ms: u64,
+    tried_saving_time_at: u64,
     selected: CellIndex,
     notes_mode: bool,
     check: bool,
 }
 
 impl<S: AttemptStore> Game<S> {
-    pub fn start(
-        puzzle: FinalizedPuzzle,
-        attempt_id: String,
-        mut store: S,
-        now: u64,
-    ) -> Result<Self, GameError> {
-        let session = Session::new(attempt_id, &puzzle, now)?;
-        store.create(session.record())?;
-        let first_empty = puzzle
-            .clues()
-            .cells()
-            .iter()
-            .position(|&value| value == 0)
-            .unwrap_or(0);
+    /// Goes on with a saved attempt. Fails if its history contradicts itself.
+    pub fn resume(puzzle: FinalizedPuzzle, attempt: AttemptRecord, store: Rc<S>) -> Result<Self> {
+        let session =
+            Session::restore(&puzzle, attempt).map_err(|_| StoreError::Damaged("attempt"))?;
+        Self::open(puzzle, session, store)
+    }
+
+    fn open(puzzle: FinalizedPuzzle, session: Session, store: Rc<S>) -> Result<Self> {
+        let first_empty = puzzle.clues().cells().iter().position(|&value| value == 0);
+        let selected = match session.record().moves.last() {
+            Some(last) => last.cell,
+            None => CellIndex::new(first_empty.unwrap_or(0))?,
+        };
         Ok(Self {
+            saved_ms: active_ms(&session),
+            tried_saving_time_at: 0,
             puzzle,
             session,
             store,
             timer: PlayTimer::new(),
-            selected: CellIndex::new(first_empty)?,
+            selected,
             notes_mode: false,
             check: true,
         })
     }
 
-    /// Starts the same puzzle again, keeping the player's settings.
-    pub fn restart(&mut self, attempt_id: String, now: u64) -> Result<Event, GameError> {
-        let session = Session::new(attempt_id, &self.puzzle, now)?;
-        self.store.create(session.record())?;
-        let focused = self.timer.running();
-        self.session = session;
-        self.timer = PlayTimer::new();
-        self.timer.set_focused(focused, now)?;
-        Ok(Event::Restarted)
+    pub fn puzzle(&self) -> &FinalizedPuzzle {
+        &self.puzzle
+    }
+
+    pub fn attempt_id(&self) -> &str {
+        &self.session.record().id
     }
 
     pub fn name(&self) -> &str {
         &self.puzzle.record().name
-    }
-
-    pub fn store(&self) -> &S {
-        &self.store
     }
 
     pub fn selected(&self) -> CellIndex {
@@ -152,44 +103,36 @@ impl<S: AttemptStore> Game<S> {
     }
 
     pub fn elapsed_ms(&self) -> u64 {
-        let record = self.session.record();
-        record.duration_ms.or(record.active_ms).unwrap_or(0)
+        let unsaved = self.timer.unsaved_ms();
+        let completed = self.session.record().duration_ms;
+        completed.unwrap_or(self.saved_ms + unsaved)
+    }
+
+    pub fn has_unsaved_time(&self) -> bool {
+        self.timer.next_unsaved().is_some()
     }
 
     pub fn timer_running(&self) -> bool {
         self.timer.running() && !self.completed()
     }
 
-    /// How many of each digit are still to be placed, for digits 1 to 9.
-    pub fn remaining(&self) -> [usize; SIDE] {
-        let mut remaining = [SIDE; SIDE];
-        for &value in self.position().board.cells() {
-            if let Some(left) = usize::from(value)
-                .checked_sub(1)
-                .and_then(|digit| remaining.get_mut(digit))
-            {
-                *left = left.saturating_sub(1);
-            }
-        }
-        remaining
+    pub fn board(&self) -> &Board {
+        &self.position().board
     }
 
     pub fn cell(&self, index: CellIndex) -> Cell {
         let position = self.position();
-        let value = position.board.get(index);
         let given = self.is_given(index);
+        let cell = Cell::on(&position.board, index, self.selected);
+        let incorrect = self.check
+            && !given
+            && cell.value != Digit::EMPTY
+            && cell.value != self.puzzle.solution().get(index);
         Cell {
-            index,
-            value,
             notes: position.notes[index.get()],
             given,
-            mistake: self.check
-                && !given
-                && value != Digit::EMPTY
-                && value != self.puzzle.solution().get(index),
-            selected: index == self.selected,
-            peer: peers(self.selected, index),
-            matches_selection: value != Digit::EMPTY && value == position.board.get(self.selected),
+            flag: incorrect.then_some(Flag::Incorrect),
+            ..cell
         }
     }
 
@@ -197,19 +140,8 @@ impl<S: AttemptStore> Game<S> {
         self.selected = cell;
     }
 
-    /// Stops at the edges, as the web board does.
-    pub fn move_selection(&mut self, direction: Direction) -> CellIndex {
-        let cell = self.selected.get();
-        let (row, column) = (cell / SIDE, cell % SIDE);
-        let next = match direction {
-            Direction::Up if row > 0 => cell - SIDE,
-            Direction::Down if row < SIDE - 1 => cell + SIDE,
-            Direction::Left if column > 0 => cell - 1,
-            Direction::Right if column < SIDE - 1 => cell + 1,
-            _ => cell,
-        };
-        self.selected = CellIndex::new(next).unwrap_or(self.selected);
-        self.selected
+    pub fn move_selection(&mut self, direction: Direction) {
+        self.selected = neighbour(self.selected, direction);
     }
 
     pub fn toggle_notes_mode(&mut self) -> Event {
@@ -217,14 +149,18 @@ impl<S: AttemptStore> Game<S> {
         Event::NotesMode(self.notes_mode)
     }
 
-    pub fn toggle_check(&mut self) -> Event {
-        self.check = !self.check;
-        Event::Check(self.check)
+    pub fn set_notes_mode(&mut self, on: bool) {
+        self.notes_mode = on;
+    }
+
+    pub fn set_check(&mut self, on: bool) -> Event {
+        self.check = on;
+        Event::Check(on)
     }
 
     /// Enters the digit, or toggles it as a note in notes mode. Entering a cell's own digit
     /// again clears it.
-    pub fn enter(&mut self, value: Digit, now: u64) -> Result<Event, GameError> {
+    pub fn enter(&mut self, value: Digit, now: u64) -> Result<Event> {
         let cell = self.selected;
         let command = if self.notes_mode {
             Command::ToggleNote { cell, value }
@@ -238,12 +174,12 @@ impl<S: AttemptStore> Game<S> {
         self.edit(command, now)
     }
 
-    pub fn erase(&mut self, now: u64) -> Result<Event, GameError> {
+    pub fn erase(&mut self, now: u64) -> Result<Event> {
         let cell = self.selected;
         self.edit(Command::Erase { cell }, now)
     }
 
-    pub fn undo(&mut self, now: u64) -> Result<Event, GameError> {
+    pub fn undo(&mut self, now: u64) -> Result<Event> {
         if self.completed() {
             return Ok(Event::Locked);
         }
@@ -261,25 +197,25 @@ impl<S: AttemptStore> Game<S> {
         Ok(Event::Undone(self.cell(cell)))
     }
 
-    pub fn set_focused(&mut self, focused: bool, now: u64) -> Result<(), GameError> {
+    pub fn set_focused(&mut self, focused: bool, now: u64) -> Result<()> {
         self.timer.set_focused(focused, now)?;
-        self.save_time(now)
+        self.save_time()
     }
 
-    pub fn set_suspended(
-        &mut self,
-        reason: Suspension,
-        active: bool,
-        now: u64,
-    ) -> Result<(), GameError> {
+    pub fn set_suspended(&mut self, reason: Suspension, active: bool, now: u64) -> Result<()> {
         self.timer.set_suspended(reason, active, now)?;
-        self.save_time(now)
+        self.save_time()
     }
 
-    /// Saves the time played so far. Call every second while the timer runs.
-    pub fn tick(&mut self, now: u64) -> Result<(), GameError> {
+    /// Counts the time played so far. Call every second while the timer runs.
+    pub fn tick(&mut self, now: u64) -> Result<()> {
         self.timer.checkpoint(now)?;
-        self.save_time(now)
+        let waited = now.saturating_sub(self.tried_saving_time_at);
+        if self.timer.unsaved_ms() < SAVE_TIME_EVERY_MS || waited < SAVE_TIME_EVERY_MS {
+            return Ok(());
+        }
+        self.tried_saving_time_at = now;
+        self.save_time()
     }
 
     fn position(&self) -> &PositionRecord {
@@ -290,7 +226,7 @@ impl<S: AttemptStore> Game<S> {
         self.puzzle.clues().get(cell) != Digit::EMPTY
     }
 
-    fn edit(&mut self, command: Command, now: u64) -> Result<Event, GameError> {
+    fn edit(&mut self, command: Command, now: u64) -> Result<Event> {
         let index = self.selected;
         if self.completed() {
             return Ok(Event::Locked);
@@ -304,7 +240,6 @@ impl<S: AttemptStore> Game<S> {
         Ok(if self.completed() {
             Event::Completed {
                 elapsed_ms: self.elapsed_ms(),
-                mistakes: self.mistakes(),
             }
         } else if let Command::ToggleNote { value, .. } = command {
             if after.notes == before.notes {
@@ -322,38 +257,62 @@ impl<S: AttemptStore> Game<S> {
         })
     }
 
-    fn run(&mut self, command: Command, now: u64) -> Result<(), GameError> {
-        self.timer.checkpoint(now)?;
-        while self.timer.unsaved_count() > 1 {
-            self.commit(Command::Checkpoint, now)?;
-        }
-        self.commit(command, now)
-    }
-
-    fn save_time(&mut self, now: u64) -> Result<(), GameError> {
-        while self.timer.unsaved_count() > 0 {
-            self.commit(Command::Checkpoint, now)?;
-        }
-        Ok(())
-    }
-
     /// Prepare, save, accept: a failed save leaves the game and its unsaved time untouched.
-    fn commit(&mut self, command: Command, now: u64) -> Result<(), GameError> {
-        let candidate = self.session.prepare(
-            command,
-            CommandContext {
-                at: now,
-                saved_timing: None,
-                focused_interval: self.timer.next_unsaved(),
-                normalize_legacy_time: false,
-            },
-        )?;
-        self.store
-            .save(candidate.header(), candidate.appended_move())?;
+    fn run(&mut self, command: Command, now: u64) -> Result<()> {
+        if !self.completed() {
+            self.timer.checkpoint(now)?;
+        }
+        // A move carries one stretch of time, and there is more than one only if saving failed
+        // or the machine slept.
+        while self.timer.unsaved_count() > 1 {
+            self.save_next_stretch()?;
+        }
+        let context = CommandContext {
+            at: now,
+            saved_timing: None,
+            focused_interval: self.timer.next_unsaved(),
+            normalize_legacy_time: false,
+        };
+        let record = self.session.record();
+        let candidate = self
+            .store
+            .record(&record.id, record.revision, &mut |saved_timing| {
+                let context = CommandContext {
+                    saved_timing,
+                    ..context
+                };
+                self.session.prepare(command, context)
+            })?;
         self.session.accept(candidate)?;
         self.timer.mark_saved();
+        self.saved_ms = active_ms(&self.session);
         Ok(())
     }
+
+    fn save_time(&mut self) -> Result<()> {
+        while self.timer.next_unsaved().is_some() {
+            self.save_next_stretch()?;
+        }
+        Ok(())
+    }
+
+    fn save_next_stretch(&mut self) -> Result<()> {
+        if let Some(interval) = self.timer.next_unsaved() {
+            let id = &self.session.record().id;
+            if let Some(time) = self.store.add_time(id, interval)? {
+                self.saved_ms = time.active_ms;
+            }
+            self.timer.mark_saved();
+        }
+        Ok(())
+    }
+}
+
+/// Attempts from before active time was recorded only know the time of their last move.
+fn active_ms(session: &Session) -> u64 {
+    let record = session.record();
+    let last_move = record.moves.last().map_or(0, |last| last.elapsed_ms);
+    record.active_ms.unwrap_or(last_move)
 }
 
 #[cfg(test)]

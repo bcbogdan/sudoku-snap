@@ -65,6 +65,15 @@ impl LibraryEntry {
 }
 
 impl Store {
+    /// The attempt to go on with, chosen as [`LibraryEntry::current_attempt`] does.
+    pub fn current_attempt(&self, puzzle_id: &str) -> Result<Option<String>> {
+        let sql = "SELECT id FROM attempts WHERE puzzle_id = ?
+                   ORDER BY completed_at IS NOT NULL, started_at DESC, id LIMIT 1";
+        find(&self.connection, sql, puzzle_id, "attempt", |row| {
+            row.get("id")
+        })
+    }
+
     /// A damaged puzzle or attempt never hides the healthy ones.
     pub fn library(&self) -> Result<Library> {
         let transaction = self.read()?;

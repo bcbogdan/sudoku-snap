@@ -311,6 +311,9 @@ fn the_library_shows_the_attempt_to_go_on_with() {
     let entry = &library.entries[0];
     assert_eq!(entry.attempts[0].id, "newer");
     assert_eq!(entry.current_attempt().unwrap().id, "older");
+    let opened = store.current_attempt(&entry.puzzle.id).unwrap();
+    assert_eq!(opened.as_deref(), Some("older"));
+    assert_eq!(store.current_attempt("missing").unwrap(), None);
     assert_eq!(entry.completed_count(), 1);
     let preview = entry.preview.as_ref().unwrap();
     assert_eq!(preview.board.get(cell(2)), digit(4));
