@@ -97,6 +97,9 @@ Twenty-four of the puzzles come from `wichtounet/sudoku_dataset`, as do most dev
 from different phones. They say little about books, screens or recent phones, and may include
 some of the thumbnails mentioned below.
 
+The same photos through the web app's own decoding, worker and Wasm in Chromium gave the same
+result, except that the filled-in puzzle's one wrong cell came out right.
+
 ## Synthetic pages
 
 These are drawn by `tests/synthetic-pages.mts`, not photographed. Each split has 72 puzzles and
