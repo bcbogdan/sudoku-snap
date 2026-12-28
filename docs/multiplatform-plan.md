@@ -243,6 +243,12 @@ still apply.
 mid-move never loses or corrupts a saved move; the behaviour checklist passes on
 macOS and Linux.
 
+**Status:** part 1 is in [`desktop/`](../desktop/README.md): storage, library, new puzzle, review
+and play. Part 2 adds the attempts and replay screens, rename and delete, share links and backup.
+Colours are written by hand in `theme.rs`, and a test compares each one with the web CSS. Two
+copies of the app may be open at once; [the store](../desktop/sudoku-store/README.md) explains why
+that is safe.
+
 ### Phase 7: release
 
 - macOS signing and notarization, Linux packages.

@@ -28,5 +28,8 @@ workspace = true
 [package.metadata.rune.bundle]
 name = "Sudoku Snap"
 id = "app.sudokusnap.desktop"
+copyright = "Sudoku Snap"
+# `bundle.sh` picks icon.icns on macOS, which takes no SVG.
+icon = "icon/icon.svg"
 # The font licence must travel with the fonts.
 resources = ["../../public/fonts/OFL.txt"]
