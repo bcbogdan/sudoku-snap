@@ -1,5 +1,5 @@
 use crate::{
-    board::Board,
+    board::{ALL_DIGITS, Board, UNITS},
     error::{Error, Result},
 };
 
@@ -44,25 +44,6 @@ std::thread_local! {
     pub(crate) static SEARCH_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-const ALL: u16 = 511;
-
-/// The 27 rows, columns and boxes, as cell indices.
-const UNITS: [[usize; 9]; 27] = {
-    let mut units = [[0; 9]; 27];
-    let mut i = 0;
-    while i < 9 {
-        let mut j = 0;
-        while j < 9 {
-            units[i][j] = i * 9 + j;
-            units[9 + i][j] = j * 9 + i;
-            units[18 + i][j] = (i / 3 * 3 + j / 3) * 9 + i % 3 * 3 + j % 3;
-            j += 1;
-        }
-        i += 1;
-    }
-    units
-};
-
 struct Search {
     cells: [u8; 81],
     rows: [u16; 9],
@@ -106,7 +87,7 @@ impl Search {
             if self.cells[cell] != 0 {
                 continue;
             }
-            *options = ALL
+            *options = ALL_DIGITS
                 & !(self.rows[cell / 9]
                     | self.columns[cell % 9]
                     | self.boxes[cell / 27 * 3 + cell % 9 / 3]);
@@ -154,7 +135,7 @@ impl Search {
                     once |= candidates[cell];
                 }
             }
-            if placed | once != ALL {
+            if placed | once != ALL_DIGITS {
                 return Placement::Impossible;
             }
             let single = once & !repeated;

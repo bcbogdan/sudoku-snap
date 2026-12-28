@@ -19,6 +19,7 @@
     "test:screens": "playwright test --config tests/screens/playwright.config.ts",
     "test:screens:update": "playwright test --config tests/screens/playwright.config.ts --update-snapshots",
     "benchmark:core": "tsx benchmarks/core.ts",
+    "benchmark:generator": "tsx benchmarks/generator.ts",
     "benchmark:browser": "tsx benchmarks/browser.ts",
     "benchmark:compare": "tsx benchmarks/compare.ts",
     "postinstall": "node scripts/copy-assets.mjs",

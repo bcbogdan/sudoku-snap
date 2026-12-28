@@ -325,39 +325,47 @@ async function write<T>(
     }
   });
 }
+function newDraft(clues: Board, name: string): Puzzle {
+  const now = Date.now();
+  return {
+    id: crypto.randomUUID(),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    clues: clues.slice(),
+    status: 'draft',
+    uncertain: [],
+    revision: 0,
+  };
+}
+function cancelOnAbort(
+  tx: IDBTransaction,
+  signal: AbortSignal | undefined,
+  fail: (error: Error) => void,
+) {
+  signal?.throwIfAborted();
+  const cancel = () => {
+    try {
+      fail(new DOMException('Cancelled.', 'AbortError'));
+    } catch (error) {
+      // A completed transaction wins a cancellation arriving before its callback.
+      if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error;
+    }
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  const cleanup = () => signal?.removeEventListener('abort', cancel);
+  tx.addEventListener('complete', cleanup, { once: true });
+  tx.addEventListener('abort', cleanup, { once: true });
+}
 export async function createPuzzle(
   clues: Board = emptyBoard(),
   image?: Blob,
   uncertain: number[] = [],
   options: { signal?: AbortSignal } = {},
 ): Promise<Puzzle> {
-  const now = Date.now(),
-    puzzle: Puzzle = {
-      id: crypto.randomUUID(),
-      name: randomName(),
-      createdAt: now,
-      updatedAt: now,
-      clues: clues.slice(),
-      status: 'draft',
-      image,
-      uncertain,
-      revision: 0,
-    };
+  const puzzle: Puzzle = { ...newDraft(clues, randomName()), image, uncertain };
   return write(['puzzles'], (tx, done, fail) => {
-    const { signal } = options;
-    signal?.throwIfAborted();
-    const cancel = () => {
-      try {
-        fail(new DOMException('Photo processing cancelled.', 'AbortError'));
-      } catch (error) {
-        // A completed transaction wins a cancellation arriving before its callback.
-        if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error;
-      }
-    };
-    signal?.addEventListener('abort', cancel, { once: true });
-    const cleanup = () => signal?.removeEventListener('abort', cancel);
-    tx.addEventListener('complete', cleanup, { once: true });
-    tx.addEventListener('abort', cleanup, { once: true });
+    cancelOnAbort(tx, options.signal, fail);
     putPuzzle(tx, puzzle);
     done(puzzle);
   });
@@ -388,19 +396,21 @@ export async function saveDraft(
     });
   });
 }
-export async function startAttempt(puzzle: Puzzle): Promise<{ puzzle: Puzzle; attempt: Attempt }> {
-  const engine = await getGameEngine();
-  if (puzzle.clues.filter(Boolean).length < 17)
-    throw new Error('Add at least 17 clues before starting.');
-  if (puzzle.clues.every(Boolean))
+async function requirePlayable(clues: Board): Promise<void> {
+  if (clues.filter(Boolean).length < 17) throw new Error('Add at least 17 clues before starting.');
+  if (clues.every(Boolean))
     throw new Error('Leave the unprinted cells empty so there is a puzzle to play.');
-  const result = await solveCached(puzzle.clues);
+  const result = await solveCached(clues);
   if (result.count !== 1)
     throw new Error(
       result.count === 0
         ? 'These clues conflict or cannot form a solved Sudoku. Please check them.'
         : 'This puzzle has more than one solution. Please check for missing clues.',
     );
+}
+export async function startAttempt(puzzle: Puzzle): Promise<{ puzzle: Puzzle; attempt: Attempt }> {
+  const engine = await getGameEngine();
+  await requirePlayable(puzzle.clues);
   return write(['puzzles', 'attempts'], (tx, done, fail) => {
     const store = tx.objectStore('puzzles'),
       request = store.get(puzzle.id);
@@ -415,6 +425,33 @@ export async function startAttempt(puzzle: Puzzle): Promise<{ puzzle: Puzzle; at
       putAttempt(tx, attempt);
       done({ puzzle: ready, attempt });
     });
+  });
+}
+/**
+ * Saves clues that need no review together with a first attempt. One transaction, so a
+ * failure or cancellation leaves nothing behind.
+ */
+export async function createGame(
+  clues: Board,
+  label: string,
+  signal: AbortSignal,
+): Promise<{ puzzle: Puzzle; attempt: Attempt }> {
+  signal.throwIfAborted();
+  // Neither step can be interrupted, and a stalled download must not hold up Cancel.
+  const cancelled = new Promise<never>((_, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+  );
+  const [engine] = await Promise.race([
+    Promise.all([getGameEngine(), requirePlayable(clues)]),
+    cancelled,
+  ]);
+  const draft = newDraft(clues, `${label} · ${randomName()}`);
+  return write(['puzzles', 'attempts'], (tx, done, fail) => {
+    cancelOnAbort(tx, signal, fail);
+    const game = engine.start(draft, crypto.randomUUID(), draft.createdAt);
+    putPuzzle(tx, game.puzzle);
+    putAttempt(tx, game.attempt);
+    done(game);
   });
 }
 export async function recordMove(

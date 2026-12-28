@@ -135,9 +135,29 @@ impl Board {
 pub fn peers(a: CellIndex, b: CellIndex) -> bool {
     peer_indices(a.get(), b.get())
 }
-fn peer_indices(a: usize, b: usize) -> bool {
+pub(crate) const fn peer_indices(a: usize, b: usize) -> bool {
     a / 9 == b / 9 || a % 9 == b % 9 || (a / 27 == b / 27 && a % 9 / 3 == b % 9 / 3)
 }
+
+/// Every digit as a candidate; bit zero represents digit 1.
+pub(crate) const ALL_DIGITS: u16 = 511;
+
+/// The 27 rows, columns and boxes, as cell indices.
+pub(crate) const UNITS: [[usize; 9]; 27] = {
+    let mut units = [[0; 9]; 27];
+    let mut i = 0;
+    while i < 9 {
+        let mut j = 0;
+        while j < 9 {
+            units[i][j] = i * 9 + j;
+            units[9 + i][j] = j * 9 + i;
+            units[18 + i][j] = (i / 3 * 3 + j / 3) * 9 + i % 3 * 3 + j % 3;
+            j += 1;
+        }
+        i += 1;
+    }
+    units
+};
 
 /// Nine-bit set. Serde requires sorted distinct integer digits 1–9.
 #[must_use = "note operations return a new set"]
