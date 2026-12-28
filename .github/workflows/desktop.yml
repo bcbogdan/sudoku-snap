@@ -1,0 +1,50 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - desktop/**
+      - crates/sudoku-core/**
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths:
+      - desktop/**
+      - crates/sudoku-core/**
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      RENDER_DIR: ${{ github.workspace }}/desktop-renders
+    steps:
+      - uses: actions/checkout@v4
+      # The runner has no GPU, so Mesa draws the headless renders in software.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes mesa-vulkan-drivers
+      # desktop/rust-toolchain.toml selects and installs the pinned toolchain.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-renders-${{ matrix.os }}
+          path: desktop-renders/
