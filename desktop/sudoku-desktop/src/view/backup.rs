@@ -53,7 +53,8 @@ pub fn backup(state: &State, empty: bool, width: f32, colors: &Palette) -> El {
         )
         .children(outcome(backup, inner, colors));
     col()
-        .key("backup")
+        // Its own key for each version, or the button in both would slide over the other one.
+        .key(if empty { "restore-only" } else { "backup" })
         .w_full()
         .grow(1.0)
         .scroll(ScrollSpec::default())
