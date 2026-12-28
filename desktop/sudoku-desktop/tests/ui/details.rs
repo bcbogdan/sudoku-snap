@@ -96,7 +96,7 @@ fn a_puzzle_without_attempts_offers_one() {
     let mut window = home.open();
     window.key(Key::Enter);
     assert!(window.says("No attempts yet."));
-    assert!(window.says("0 attempts completed"));
+    assert!(window.says("0 attempts completed") && window.says("Best time: None yet"));
     window.audit();
     window.key(Key::Enter);
     assert!(window.shows("timer"));

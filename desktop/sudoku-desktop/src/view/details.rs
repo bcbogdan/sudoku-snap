@@ -19,7 +19,6 @@ const MAX_WIDTH: f32 = 880.0;
 const NUMBER: f32 = 44.0;
 const ROW_PADDING: f32 = 12.0;
 const RESULT: f32 = 140.0;
-const UNKNOWN: &str = "—";
 
 pub fn details(screen: &DetailsScreen, width: f32, colors: &Palette) -> El {
     let width = (width - 2.0 * FOCUS_ROOM).min(MAX_WIDTH);
@@ -112,18 +111,21 @@ fn primary_actions(attempts: &Attempts, colors: &Palette) -> El {
 }
 
 fn statistics(attempts: &Attempts, width: f32, colors: &Palette) -> El {
-    let time = |time: Option<u64>| time.map_or_else(|| UNKNOWN.into(), time_label);
+    let time = |time: Option<u64>| time.map_or_else(|| "Unknown".into(), time_label);
+    let best = match attempts.completed_count() {
+        0 => "None yet".into(),
+        _ => time(attempts.best_ms()),
+    };
     let facts = [
         ("Attempts", attempts.rows.len().to_string()),
-        ("Best time", time(attempts.best_ms())),
+        ("Best time", best),
         ("Time played", time(attempts.total_ms())),
     ];
     let each = ((width - 2.0 * GAP) / 3.0).floor();
     let boxes = facts.map(|(name, value)| {
-        let spoken = if value == UNKNOWN { "unknown" } else { &value };
         col()
             .role("group")
-            .label(format!("{name}: {spoken}"))
+            .label(format!("{name}: {value}"))
             .w(each)
             .gap(4.0)
             .padding(ROW_PADDING)

@@ -1,7 +1,8 @@
 # Desktop and web behaviour, side by side
 
 What a player can do in the web app and what the desktop app does instead. "Same" means the same
-rules and wording, checked against the web code or in both running apps.
+rules and wording. That was checked by comparing the code of both, and by driving the desktop app;
+backups also went through both running apps.
 
 | Web app                                                            | Desktop      | Notes                                                                                                                                    |
 | ------------------------------------------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +25,7 @@ rules and wording, checked against the web code or in both running apps.
 | Undo by keyboard                                                   | Differs      | Ctrl+Z or Command+Z. The web app has only the button.                                                                                    |
 | A move that cannot be saved                                        | Differs      | The board keeps showing what is saved and play can go on. The web app waits for "Resume editing".                                        |
 | **Puzzle page**                                                    |              |                                                                                                                                          |
-| Preview, clue count, best time, time played, attempts              | Same         | Dates are written "28 Dec 2026, 09:05" instead of in the browser's style.                                                                |
+| Preview, clue count, best time, time played, attempts              | Same         | Dates are written "28 Dec 2026, 09:05" instead of in the browser's style, and an unknown time in words instead of a dash.                |
 | Continue an attempt, or start a new one                            | Same         |                                                                                                                                          |
 | Attempts whose moves cannot be read are listed, but do not open    | Same         |                                                                                                                                          |
 | Attempts whose moves do not add up open, and fail at the next move | Differs      | Desktop says at once that they can be replayed but not continued, and offers a new attempt.                                              |
