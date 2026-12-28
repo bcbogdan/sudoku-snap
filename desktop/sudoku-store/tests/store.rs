@@ -362,3 +362,90 @@ fn settings_are_replaced() {
     store.save_setting("theme", "light").unwrap();
     assert_eq!(store.setting("theme").unwrap().as_deref(), Some("light"));
 }
+
+#[test]
+fn removing_a_puzzle_takes_everything_of_it_and_nothing_else() {
+    let (_folder, path) = on_disk();
+    let store = Store::open(&path).unwrap();
+    let mut session = start(&store, "gone");
+    start(&store, "kept");
+    play(&store, &mut session, support::endless_move(0), START).unwrap();
+    let contents = store.puzzle_contents("gone-puzzle").unwrap();
+    assert_eq!((contents.attempts, contents.moves), (1, 1));
+    assert!(!contents.photo);
+    store.remove_puzzle("gone-puzzle", &contents).unwrap();
+
+    let connection = Connection::open(&path).unwrap();
+    for (table, left) in [("puzzles", 1), ("attempts", 1), ("timers", 1), ("moves", 0)] {
+        let sql = format!("SELECT count(*) FROM {table}");
+        let count: u32 = connection.query_row(&sql, [], |row| row.get(0)).unwrap();
+        assert_eq!(count, left, "{table}");
+    }
+    let again = store.remove_puzzle("gone-puzzle", &contents);
+    assert!(matches!(again, Err(StoreError::Missing("puzzle"))));
+}
+
+#[test]
+fn a_puzzle_played_or_renamed_elsewhere_is_not_removed_unseen() {
+    let (_folder, path) = on_disk();
+    let store = Store::open(&path).unwrap();
+    let elsewhere = Store::open(&path).unwrap();
+    let mut session = start(&elsewhere, "a");
+    let agreed = store.puzzle_contents("a-puzzle").unwrap();
+    play(&elsewhere, &mut session, support::endless_move(0), START).unwrap();
+    let refused = store.remove_puzzle("a-puzzle", &agreed);
+    assert!(matches!(refused, Err(StoreError::Changed)));
+
+    let agreed = store.puzzle_contents("a-puzzle").unwrap();
+    let mut renamed = elsewhere.puzzle("a-puzzle").unwrap();
+    renamed.revision += 1;
+    elsewhere
+        .save_puzzle(&renamed, renamed.revision - 1)
+        .unwrap();
+    let refused = store.remove_puzzle("a-puzzle", &agreed);
+    assert!(matches!(refused, Err(StoreError::Changed)));
+
+    let agreed = store.puzzle_contents("a-puzzle").unwrap();
+    store.remove_puzzle("a-puzzle", &agreed).unwrap();
+    let interval = ActiveInterval::new(START, START + 10).unwrap();
+    let time = elsewhere.add_time("a", interval);
+    assert!(matches!(time, Err(StoreError::Missing("attempt"))));
+    let played = play(&elsewhere, &mut session, support::endless_move(1), START);
+    assert!(matches!(played, Err(StoreError::Missing("attempt"))));
+    let another = elsewhere.add_attempt(session.record());
+    assert!(another.is_err(), "an attempt needs its puzzle");
+    assert_eq!(store.library().unwrap().entries.len(), 0);
+}
+
+#[test]
+fn a_link_opened_twice_is_one_puzzle() {
+    let store = Store::in_memory().unwrap();
+    let shared = |id: &str, key: &str| PuzzleRecord {
+        share_key: Some(key.into()),
+        ..puzzle(id).record().clone()
+    };
+    let import = |id, key, legacy| store.import_shared(&shared(id, key), legacy).unwrap();
+    assert_eq!(import("first", "new", "old"), "first");
+    assert_eq!(import("second", "new", "old"), "first");
+    assert_eq!(import("third", "other", "new"), "first", "an old link");
+    assert_eq!(import("fourth", "other", "none"), "fourth");
+}
+
+#[test]
+fn a_damaged_attempt_is_listed_beside_the_others() {
+    let (_folder, path) = on_disk();
+    let store = Store::open(&path).unwrap();
+    let mut session = start(&store, "a");
+    play(&store, &mut session, support::endless_move(0), START).unwrap();
+    let mut second = session.record().clone();
+    second.id = "b".into();
+    second.started_at += 5;
+    store.add_attempt(&second).unwrap();
+    tamper(&path, "DELETE FROM moves WHERE attempt_id = 'b'");
+    let attempts = store.attempts("a-puzzle").unwrap();
+    let listed: Vec<_> = attempts
+        .iter()
+        .map(|attempt| (attempt.id.as_str(), attempt.record.is_some()))
+        .collect();
+    assert_eq!(listed, [("b", false), ("a", true)]);
+}

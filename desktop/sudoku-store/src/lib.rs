@@ -14,10 +14,11 @@ use std::{fs, path::Path, time::Duration};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+pub use attempts::SavedAttempt;
 pub use error::{Result, StoreError};
 pub use library::{AttemptSummary, Library, LibraryEntry, Preview};
 pub use location::{DATA_DIR_VARIABLE, database_path};
-pub use puzzles::Photo;
+pub use puzzles::{Photo, PuzzleContents};
 
 /// Another copy of the app holds the write lock for milliseconds. Waiting longer than this
 /// would freeze the window, so the player gets an error to retry instead.

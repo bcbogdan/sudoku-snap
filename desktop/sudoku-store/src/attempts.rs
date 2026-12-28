@@ -13,6 +13,15 @@ use crate::{
 
 const ATTEMPT: &str = "attempt";
 
+/// An attempt in a list, where a damaged one must not hide the others.
+#[derive(Debug)]
+pub struct SavedAttempt {
+    pub id: String,
+    pub started_at: u64,
+    /// Missing if what is saved cannot be read.
+    pub record: Option<AttemptRecord>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Timer {
     /// Missing only in attempts from before the web app recorded active time.
@@ -40,6 +49,31 @@ impl Store {
     /// restoring a `Session`.
     pub fn attempt(&self, id: &str) -> Result<AttemptRecord> {
         read_attempt(&*self.read()?, id)?.ok_or(StoreError::Missing(ATTEMPT))
+    }
+
+    /// Every attempt of a puzzle with its history, newest first, as in the library.
+    pub fn attempts(&self, puzzle_id: &str) -> Result<Vec<SavedAttempt>> {
+        let transaction = self.read()?;
+        let mut statement = transaction.prepare(
+            "SELECT id, started_at FROM attempts WHERE puzzle_id = ?
+             ORDER BY started_at DESC, id",
+        )?;
+        let found = statement
+            .query_map([puzzle_id], |row| Ok((row.get(0)?, row.get::<_, i64>(1)?)))?
+            .collect::<rusqlite::Result<Vec<(String, _)>>>()?;
+        let attempts = found.into_iter().map(|(id, started_at)| {
+            let record = match read_attempt(&transaction, &id) {
+                Ok(record) => record,
+                Err(StoreError::Damaged(_) | StoreError::DamagedFile) => None,
+                Err(error) => return Err(error),
+            };
+            Ok(SavedAttempt {
+                id,
+                started_at: u64::try_from(started_at).unwrap_or(0),
+                record,
+            })
+        });
+        attempts.collect()
     }
 
     /// Saves one command as one transaction. `prepare` gets the play time saved so far, which

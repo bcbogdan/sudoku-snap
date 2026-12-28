@@ -1,4 +1,4 @@
-use rusqlite::{Connection, named_params, params};
+use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde_json::json;
 use sudoku_core::{
     board::CellIndex,
@@ -22,6 +22,15 @@ pub struct Photo {
     /// is missing for a restored photo until the app has worked it out again.
     pub quarter_turns: Option<u8>,
     pub bytes: Vec<u8>,
+}
+
+/// What removing a puzzle deletes. The player agrees to exactly this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PuzzleContents {
+    pub attempts: u64,
+    pub moves: u64,
+    pub photo: bool,
+    revision: u64,
 }
 
 impl Store {
@@ -71,6 +80,42 @@ impl Store {
         Ok(transaction.commit()?)
     }
 
+    /// Counts rows, so it works for damaged attempts too.
+    pub fn puzzle_contents(&self, id: &str) -> Result<PuzzleContents> {
+        puzzle_contents(&self.connection, id)?.ok_or(StoreError::Missing(PUZZLE))
+    }
+
+    /// Deletes the puzzle with its photo and attempts, unless something was added to it since
+    /// `agreed` was read. Another copy of the app that has it open can then save nothing more.
+    pub fn remove_puzzle(&self, id: &str, agreed: &PuzzleContents) -> Result<()> {
+        let transaction = self.write()?;
+        match puzzle_contents(&transaction, id)? {
+            None => return Err(StoreError::Missing(PUZZLE)),
+            Some(contents) if contents != *agreed => return Err(StoreError::Changed),
+            Some(_) => {}
+        }
+        transaction.execute("DELETE FROM puzzles WHERE id = ?", [id])?;
+        Ok(transaction.commit()?)
+    }
+
+    /// Saves a puzzle that came from a link, or returns the ID of the one that came from the
+    /// same link before, whatever has happened to it since.
+    pub fn import_shared(&self, puzzle: &PuzzleRecord, legacy_share_key: &str) -> Result<String> {
+        let transaction = self.write()?;
+        let sql = "SELECT id FROM puzzles WHERE share_key IN (?1, ?2) ORDER BY id LIMIT 1";
+        let existing = transaction
+            .query_row(sql, params![puzzle.share_key, legacy_share_key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if let Some(id) = existing {
+            return Ok(id);
+        }
+        insert_puzzle(&transaction, puzzle)?;
+        transaction.commit()?;
+        Ok(puzzle.id.clone())
+    }
+
     /// Replaces the draft saved at `revision` with its finished clues and starts playing it.
     pub fn finish_review(
         &self,
@@ -83,6 +128,23 @@ impl Store {
         insert_attempt(&transaction, attempt)?;
         Ok(transaction.commit()?)
     }
+}
+
+fn puzzle_contents(connection: &Connection, id: &str) -> Result<Option<PuzzleContents>> {
+    let sql = "SELECT revision,
+            (SELECT count(*) FROM attempts WHERE puzzle_id = ?1) AS attempts,
+            (SELECT count(*) FROM moves JOIN attempts ON attempts.id = attempt_id
+             WHERE puzzle_id = ?1) AS moves,
+            EXISTS (SELECT 1 FROM photos WHERE puzzle_id = ?1) AS photo
+        FROM puzzles WHERE id = ?1";
+    find(connection, sql, id, PUZZLE, |row| {
+        Ok(PuzzleContents {
+            attempts: row.number("attempts")?,
+            moves: row.number("moves")?,
+            photo: row.get("photo")?,
+            revision: row.number("revision")?,
+        })
+    })
 }
 
 pub fn read_puzzle(row: &Reader) -> Result<PuzzleRecord> {
