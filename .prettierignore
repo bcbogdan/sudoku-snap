@@ -19,3 +19,6 @@ tests/fixtures/ocr-evaluation/*.json
 target/
 lib/core-wasm/
 lib/scan-wasm/
+lib/backup-wasm/
+# Written by an example in crates/sudoku-core, so that rewriting them shows no other changes.
+benchmarks/fixtures/backup/*.json
