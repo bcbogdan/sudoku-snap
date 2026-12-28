@@ -19,9 +19,9 @@ jobs:
       matrix:
         # The first is what players get; each of the others changes one switch.
         include:
-          - { engine: rust, scanner: current }
-          - { engine: typescript, scanner: current }
           - { engine: rust, scanner: rust }
+          - { engine: typescript, scanner: rust }
+          - { engine: rust, scanner: current }
     env:
       NEXT_PUBLIC_SUDOKU_ENGINE: ${{ matrix.engine }}
       NEXT_PUBLIC_SUDOKU_SCANNER: ${{ matrix.scanner }}

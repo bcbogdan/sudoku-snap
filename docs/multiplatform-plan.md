@@ -206,7 +206,7 @@ If it fails, desktop ships with manual entry, share links and backup import. Web
 its current scanner until the new one passes the same gate in browsers.
 
 **Outcome:** `crates/sudoku-scan` passes on the fixtures, the development photos and the separate
-evaluation photos. The web app can use it behind a build switch that is off by default. See
+evaluation photos. The web app uses it unless a build selects the previous reader. See
 `docs/rust-scanner-evaluation.md`.
 
 ### Phase 5: Rune trial
