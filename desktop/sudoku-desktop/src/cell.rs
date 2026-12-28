@@ -36,6 +36,8 @@ pub struct Cell {
     pub selected: bool,
     pub peer: bool,
     pub matches_selection: bool,
+    /// The move a replay stands on was made here.
+    pub replayed: bool,
 }
 
 impl Cell {
@@ -50,6 +52,7 @@ impl Cell {
             selected: index == selected,
             peer: peers(selected, index),
             matches_selection: value != Digit::EMPTY && value == board.get(selected),
+            replayed: false,
         }
     }
 }
@@ -115,6 +118,11 @@ impl fmt::Display for Cell {
             Some(Flag::Incorrect) => ", incorrect number",
             Some(Flag::Repeated) => ", repeats a clue in its row, column or box",
             Some(Flag::Uncertain) => ", needs review",
+        })?;
+        f.write_str(if self.replayed {
+            ", current replay move"
+        } else {
+            ""
         })
     }
 }

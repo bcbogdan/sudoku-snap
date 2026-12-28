@@ -105,6 +105,33 @@ impl Drop for PhotoScan {
     }
 }
 
+pub struct SavedPhoto {
+    pub upright: Image,
+    /// Set if the photo was saved without how to turn it, and that is known now.
+    pub found_turns: Option<u8>,
+}
+
+/// Opens a saved photo on this thread. A backup does not say how to turn its photos, so one from
+/// a backup is read again to find out. If that fails, it is shown as it was taken.
+pub fn open_saved(photo: Photo) -> Result<SavedPhoto, PhotoError> {
+    let turns = photo.quarter_turns;
+    let image = decode(photo.bytes.into(), turns.unwrap_or(0))?;
+    if turns.is_some() {
+        return Ok(SavedPhoto {
+            upright: image,
+            found_turns: None,
+        });
+    }
+    let (width, height) = (image.width as usize, image.height as usize);
+    let go_on = |_| ControlFlow::Continue(());
+    let reading = scan(Pixels::Rgba(&image.rgba), width, height, go_on);
+    let found_turns = reading.ok().map(|reading| reading.quarter_turns);
+    Ok(SavedPhoto {
+        upright: image.turned(found_turns.unwrap_or(0)),
+        found_turns,
+    })
+}
+
 /// Decodes and reads a photo on this thread. `check` is asked regularly whether to go on.
 pub fn read(
     source: Source,

@@ -18,6 +18,14 @@ pub const SCENES: &[Scene] = &[
     }),
     ("playing", playing),
     ("solved", solved),
+    ("replaying", |state| {
+        playing(state);
+        if let Screen::Play(screen) = &mut state.screen {
+            let mut replay = screen.game.replay();
+            replay.move_by(-1);
+            screen.replay = Some(replay);
+        }
+    }),
     ("preferences", |state| {
         demo(state);
         state.dialog = Some(Dialog::Preferences);

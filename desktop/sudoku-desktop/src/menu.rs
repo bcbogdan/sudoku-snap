@@ -29,9 +29,27 @@ pub fn add(app: App<State>) -> App<State> {
             })
             .menu("File"),
         )
+        .menu_item(MenuItem::new("Open Link…", State::ask_for_link).menu("File"))
+        .menu_item(MenuItem::new("Rename Puzzle…", State::ask_name).menu("File"))
+        .menu_item(MenuItem::new("Copy Puzzle Link", State::share).menu("File"))
+        .menu_item(MenuItem::new("Remove Puzzle…", State::ask_to_remove).menu("File"))
+        .menu_item(MenuItem::new("Back Up Puzzles…", State::choose_backup_place).menu("File"))
+        .menu_item(MenuItem::new("Restore from Backup…", State::choose_backup).menu("File"))
+        .menu_item(
+            item("Back", Command::Back, |state, tx| {
+                state.run(Command::Back, tx);
+            })
+            .menu("View"),
+        )
         .menu_item(
             item("My Puzzles", Command::ShowLibrary, |state, tx| {
                 state.run(Command::ShowLibrary, tx);
+            })
+            .menu("View"),
+        )
+        .menu_item(
+            item("Move History", Command::MoveHistory, |state, tx| {
+                state.run(Command::MoveHistory, tx);
             })
             .menu("View"),
         )

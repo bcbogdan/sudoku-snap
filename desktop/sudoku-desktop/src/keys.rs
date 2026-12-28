@@ -20,16 +20,20 @@ pub enum Command {
     NewPuzzle,
     OpenPhoto,
     ShowLibrary,
+    Back,
+    MoveHistory,
     Undo,
     Preferences,
     Close,
     Quit,
 }
 
-const COMMANDS: [(char, Command); 7] = [
+const COMMANDS: [(char, Command); 9] = [
     ('n', Command::NewPuzzle),
     ('o', Command::OpenPhoto),
     ('l', Command::ShowLibrary),
+    ('[', Command::Back),
+    ('y', Command::MoveHistory),
     ('z', Command::Undo),
     (',', Command::Preferences),
     ('w', Command::Close),

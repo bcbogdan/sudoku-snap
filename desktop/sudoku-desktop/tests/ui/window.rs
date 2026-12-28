@@ -80,6 +80,12 @@ impl Home {
         store.add_game(puzzle.record(), session.record()).unwrap();
     }
 
+    pub fn sql(&self, sql: &str) {
+        let database = rusqlite::Connection::open(self.database()).unwrap();
+        database.pragma_update(None, "foreign_keys", true).unwrap();
+        assert!(database.execute(sql, []).unwrap() > 0, "{sql}");
+    }
+
     pub fn add_draft(&self, id: &str, name: &str) {
         let clues = Board::parse(CLUES).unwrap();
         let draft = DraftPuzzle::new(id.into(), name, clues, 1).unwrap();
@@ -257,6 +263,24 @@ impl Window {
                 _ => return,
             });
         }
+    }
+
+    /// The text the app wants on the clipboard, which then takes it or not.
+    pub fn copied(&mut self, accepted: bool) -> String {
+        let request = self.0.take_copy_request().expect("nothing was copied");
+        let text = request.content().text().to_owned();
+        let answer = match accepted {
+            true => Ok(()),
+            false => Err(rune::CopyError::Failed("no clipboard".into())),
+        };
+        self.0.complete_copy(request.id().unwrap(), answer);
+        self.settle();
+        text
+    }
+
+    pub fn paste(&mut self, text: &str) {
+        self.0.paste_content(rune::ClipboardContent::new(text));
+        self.settle();
     }
 
     pub fn answer_file_dialog(&mut self, path: Option<&Path>) {

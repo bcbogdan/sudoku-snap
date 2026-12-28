@@ -40,7 +40,12 @@ pub fn library(state: &State, screen: &LibraryScreen, width: f32, colors: &Palet
         .gap(16.0)
         .child(top)
         .child(summary(screen, colors))
-        .children(problem(screen, width, colors))
+        .children(
+            screen
+                .problem
+                .as_ref()
+                .map(|problem| alert("problem", problem, width, colors)),
+        )
         .child(filters(screen, colors));
     let page = if entries.is_empty() {
         page.child(empty(colors))
@@ -49,12 +54,31 @@ pub fn library(state: &State, screen: &LibraryScreen, width: f32, colors: &Palet
     } else {
         page.child(cards(screen, colors))
     };
+    let backup = if entries.is_empty() {
+        "Restore a backup"
+    } else {
+        "Back up or restore"
+    };
     page.child(
-        text(storage_note(state, screen))
-            .key("storage-note")
-            .font(theme::SMALL)
-            .color(colors.ink_2)
-            .max_lines(2),
+        row()
+            .w_full()
+            .gap(16.0)
+            .items_center()
+            .justify_between()
+            .child(
+                text(storage_note(state, screen))
+                    .key("storage-note")
+                    .font(theme::SMALL)
+                    .color(colors.ink_2)
+                    .max_lines(2)
+                    .shrink(),
+            )
+            .child(
+                Button::new("backup", backup)
+                    .look(Look::Quiet)
+                    .build(colors)
+                    .on_press(State::show_backup),
+            ),
     )
 }
 
@@ -81,21 +105,6 @@ fn summary(screen: &LibraryScreen, colors: &Palette) -> El {
         colors,
     )
     .key("summary")
-}
-
-fn problem(screen: &LibraryScreen, width: f32, colors: &Palette) -> Vec<El> {
-    let Some(problem) = &screen.problem else {
-        return Vec::new();
-    };
-    let restart = problem.playable_puzzle.clone().map(|puzzle_id| {
-        Button::new("start-again", "Start a new attempt")
-            .build(colors)
-            .self_start()
-            .on_press(move |state: &mut State, tx: &mut Tx| state.start_again(&puzzle_id, tx))
-    });
-    let mut shown = vec![alert("problem", &problem.message, width, colors)];
-    shown.extend(restart);
-    shown
 }
 
 fn filters(screen: &LibraryScreen, colors: &Palette) -> El {

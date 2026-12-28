@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use rune::{
-    ClipboardContent, FileDialogOptions, FileDialogResult, Tx,
+    ClipboardContent, FileDialogOptions, FileDialogResult, TextEdit, Tx,
     task::{Reply, spawn_reply},
 };
 use sudoku_core::{
@@ -10,10 +10,11 @@ use sudoku_core::{
 };
 use sudoku_store::Result;
 
-use super::{ReviewPhoto, Screen, State, announce, announce_error, now, pixels};
+use super::{Dialog, ReviewPhoto, Screen, State, announce, announce_error, now, pixels};
 use crate::{
+    backup::is_backup,
     photo::{PhotoScan, Progress, ScannedPhoto, Source},
-    puzzles,
+    puzzles, sharing,
 };
 
 /// Which part of the screen a notice belongs to.
@@ -130,6 +131,13 @@ impl State {
             self.read_photo(Source::Encoded(image.png().into()), tx);
         } else if let Some(path) = content.files().first() {
             self.read_photo(Source::File(path.clone()), tx);
+        } else if sharing::looks_like_link(content.text()) {
+            let text = content.text().to_owned();
+            if let Err(message) = self.open_link(&text, tx) {
+                self.show_dialog(Dialog::OpenLink, tx);
+                self.field = TextEdit::new(text);
+                self.dialog_problem(message, tx);
+            }
         } else if let Screen::Create(screen) = &mut self.screen {
             let message = "No image on the clipboard. Copy an image, then paste again.";
             if screen.job.is_none() {
@@ -140,8 +148,15 @@ impl State {
 
     pub(crate) fn dropped(&mut self, files: &[PathBuf], tx: &mut Tx) {
         self.drag_over(false);
+        if self.dialog.is_some() {
+            return;
+        }
         if let Some(path) = files.first() {
-            self.read_photo(Source::File(path.clone()), tx);
+            if is_backup(path) {
+                self.open_backup(path, tx);
+            } else {
+                self.read_photo(Source::File(path.clone()), tx);
+            }
         }
     }
 

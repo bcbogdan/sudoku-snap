@@ -78,6 +78,13 @@ fn add(screen: &CreateScreen, width: f32, colors: &Palette) -> El {
                 .enabled(idle)
                 .build(colors)
                 .on_press(State::create_by_hand),
+        )
+        .child(
+            Button::new("open-link", "Open a link")
+                .icon(&icons::ARROW_RIGHT)
+                .enabled(idle)
+                .build(colors)
+                .on_press(State::ask_for_link),
         );
     col()
         .w(width)

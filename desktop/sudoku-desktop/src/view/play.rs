@@ -3,13 +3,14 @@ use rune::{El, col, icon, row, text};
 use super::{
     Panel,
     board::{Board, board},
-    controls::{Button, GAP, Look, alert, press, toggle},
+    controls::{Button, GAP, Look, alert, body, press, toggle},
     icons,
     keypad::keypad,
+    replay::{board_and_panel, controls},
 };
 use crate::{
     cell::all_cells,
-    game::time_label,
+    game::{Replay, time_label},
     keys::Command,
     state::{PlayScreen, State},
     theme::{self, Palette},
@@ -17,10 +18,15 @@ use crate::{
 
 pub fn play(screen: &PlayScreen, sizes: Panel, colors: &Palette) -> El {
     let game = &screen.game;
+    if let Some(shown) = &screen.replay {
+        let panel = replay_panel(screen, shown, sizes.panel, colors);
+        return board_and_panel(shown, game.check(), sizes, panel, colors);
+    }
     let shown = Board {
         cells: all_cells().map(|index| game.cell(index)).collect(),
         completed: game.completed(),
         read_only: game.completed(),
+        replay: false,
     };
     row()
         .key("play")
@@ -59,19 +65,44 @@ fn panel(screen: &PlayScreen, width: f32, colors: &Palette) -> El {
         .children(problems(screen, width, colors))
         .child(switches);
     if completed {
-        return base.child(completion(screen, width, colors));
+        return base
+            .child(completion(screen, width, colors))
+            .child(row().child(history_button("Move history", colors)));
     }
     let verb = if game.notes_mode() { "Note" } else { "Enter" };
     let selected = game.board().get(game.selected());
     base.child(keypad(game.board(), selected, verb, width, colors))
         .child(
-            Button::new("undo", "Undo move")
-                .icon(&icons::UNDO)
-                .enabled(game.can_undo())
-                .build(colors)
-                .self_start()
-                .on_press(press(|state, tx| state.run(Command::Undo, tx))),
+            row()
+                .gap(GAP)
+                .child(
+                    Button::new("undo", "Undo move")
+                        .icon(&icons::UNDO)
+                        .enabled(game.can_undo())
+                        .build(colors)
+                        .on_press(press(|state, tx| state.run(Command::Undo, tx))),
+                )
+                .child(history_button("Move history", colors)),
         )
+}
+
+fn history_button(label: &str, colors: &Palette) -> El {
+    Button::new("history-toggle", label)
+        .build(colors)
+        .on_press(State::toggle_replay)
+}
+
+fn replay_panel(screen: &PlayScreen, replay: &Replay, width: f32, colors: &Palette) -> El {
+    let introduction = "Every move, in order. This replay is read-only.";
+    let note = "Replay is read-only. Return to play to restore the latest position.";
+    col()
+        .key("panel")
+        .w(width)
+        .gap(16.0)
+        .child(body(introduction, colors).w(width))
+        .children(problems(screen, width, colors))
+        .child(controls(replay, note, width, colors))
+        .child(row().child(history_button("Return to play", colors)))
 }
 
 fn status(screen: &PlayScreen, colors: &Palette) -> El {

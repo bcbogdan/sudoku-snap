@@ -3,7 +3,7 @@
 use sudoku_core::{
     board::{Board, CellIndex, Digit, peers},
     puzzle::{DraftPuzzle, FinalizedPuzzle},
-    record::AttemptRecord,
+    record::{AttemptRecord, PuzzleRecord},
 };
 use sudoku_store::{Result, Store};
 
@@ -28,8 +28,13 @@ impl Review {
         Ok(Self { draft, selected })
     }
 
-    pub fn name(&self) -> &str {
-        &self.draft.record().name
+    pub fn record(&self) -> &PuzzleRecord {
+        self.draft.record()
+    }
+
+    /// Takes the draft with its new name.
+    pub fn rename(&mut self, draft: DraftPuzzle) {
+        self.draft = draft;
     }
 
     pub fn clues(&self) -> &Board {
@@ -101,7 +106,7 @@ impl Review {
 
 #[cfg(test)]
 mod tests {
-    use sudoku_core::{error::Error, record::PuzzleRecord};
+    use sudoku_core::error::Error;
     use sudoku_store::StoreError;
 
     use super::*;

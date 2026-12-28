@@ -1,21 +1,25 @@
 //! What is on screen, and how the player and the window change it.
 
+mod backup;
 mod create;
+mod details;
 mod library;
 mod play;
 mod preferences;
+mod puzzle;
+mod replay;
 mod review;
 pub mod scenes;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
-use rune::{KeyEvent, LiveRegion, PowerEvent, Tx, Waker, WindowPlacement};
+use rune::{KeyEvent, LiveRegion, PowerEvent, TextEdit, Tx, Waker, WindowPlacement};
 use sudoku_core::{
     board::{CellIndex, Digit},
     puzzle::{DraftPuzzle, FinalizedPuzzle},
-    record::{AttemptRecord, PuzzleStatus},
+    record::AttemptRecord,
 };
-use sudoku_store::{Store, StoreError};
+use sudoku_store::{Result, Store, StoreError};
 
 use crate::{
     game::{Game, Suspension},
@@ -25,16 +29,22 @@ use crate::{
     review::Review,
     view,
 };
+pub use backup::{Backup, CHANGED, cancelled, failed, share_done};
 pub use create::{CreateScreen, Task};
+pub use details::DetailsScreen;
 pub use library::{Filter, LibraryScreen};
 pub use play::PlayScreen;
 pub use preferences::{Preferences, Theme};
+pub use puzzle::{NAME_LENGTH, Removal};
+pub use replay::{HISTORY, ReplayScreen};
 pub use review::{ReviewPhoto, ReviewScreen, ZOOM_LEVELS};
 
 pub const APP_NAME: &str = "Sudoku Snap";
 const TICK: Duration = Duration::from_secs(1);
 /// A window being dragged or resized reports its place many times a second.
 const PLACEMENT_SETTLES: Duration = Duration::from_millis(800);
+/// As in the web app.
+const NOTICE_STAYS: Duration = Duration::from_secs(3);
 
 pub enum Screen {
     /// The saved puzzles cannot be reached, so nothing else can work.
@@ -43,12 +53,22 @@ pub enum Screen {
     Create(CreateScreen),
     Review(Box<ReviewScreen>),
     Play(Box<PlayScreen>),
+    Replay(Box<ReplayScreen>),
+    Details(Box<DetailsScreen>),
+    /// `empty` if there was nothing to back up, so the page is only a place to restore.
+    Backup {
+        empty: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     Preferences,
     About,
+    Rename,
+    Remove,
+    ShareLink,
+    OpenLink,
 }
 
 /// Whether the player can be playing, kept here because games come and go.
@@ -64,7 +84,17 @@ pub struct State {
     store: Option<Rc<Store>>,
     pub(crate) screen: Screen,
     pub(crate) dialog: Option<Dialog>,
+    /// What is typed in the dialog, if it has a field.
+    pub(crate) field: TextEdit,
+    pub(crate) dialog_problem: Option<String>,
+    pub(crate) removal: Option<Removal>,
+    pub(crate) backup: Backup,
+    /// Where the backup being made will be.
+    backup_file: PathBuf,
+    /// Good news that goes away by itself.
+    pub(crate) notice: Option<(String, f64)>,
     pub(crate) preferences: Preferences,
+    settings_delayed: bool,
     presence: Presence,
     unsaved_placement: Option<(WindowPlacement, f64)>,
     next_tick: f64,
@@ -99,6 +129,13 @@ impl State {
             store,
             screen,
             dialog: None,
+            field: TextEdit::new(""),
+            dialog_problem: None,
+            removal: None,
+            backup: Backup::Idle,
+            backup_file: PathBuf::new(),
+            notice: None,
+            settings_delayed: false,
             presence: Presence::default(),
             unsaved_placement: None,
             next_tick: 0.0,
@@ -116,6 +153,8 @@ impl State {
             Command::NewPuzzle => self.show_create(tx),
             Command::OpenPhoto => self.choose_photo(tx),
             Command::ShowLibrary => self.show_library(tx),
+            Command::Back => self.go_back(tx),
+            Command::MoveHistory => self.toggle_replay(tx),
             Command::Undo => self.undo(tx),
             Command::Preferences => self.show_dialog(Dialog::Preferences, tx),
             Command::Close => tx.close_window(),
@@ -124,58 +163,33 @@ impl State {
     }
 
     pub(crate) fn show_library(&mut self, tx: &mut Tx) {
+        // Leaving a game saves its last seconds, which the library then shows.
         self.leave_screen(tx);
-        let Some(store) = &self.store else {
-            return;
-        };
-        self.screen = LibraryScreen::load(store);
-        self.arrive(tx);
+        if let Some(store) = &self.store {
+            let library = LibraryScreen::load(store);
+            self.show_screen(library, tx);
+        }
     }
 
     pub(crate) fn show_create(&mut self, tx: &mut Tx) {
         if self.store.is_none() || matches!(self.screen, Screen::Create(_)) {
             return;
         }
-        self.leave_screen(tx);
-        self.screen = Screen::Create(CreateScreen::default());
-        self.arrive(tx);
+        self.show_screen(Screen::Create(CreateScreen::default()), tx);
     }
 
-    /// Goes to the review of a draft, or on with the attempt the library shows for a puzzle.
-    pub(crate) fn open_puzzle(&mut self, id: &str, tx: &mut Tx) {
+    fn show_draft(&mut self, id: &str, tx: &mut Tx) -> Result<()> {
         let Some(store) = self.store.clone() else {
-            return;
+            return Ok(());
         };
-        if let Err(error) = self.try_open(id, &store, tx) {
-            self.library_problem(id, &error, tx);
-        }
+        let draft = puzzles::draft(store.puzzle(id)?)?;
+        let photo = ReviewPhoto::load(&store, id, self.waker.clone());
+        self.show_review(draft, photo, tx)
     }
 
-    fn try_open(&mut self, id: &str, store: &Rc<Store>, tx: &mut Tx) -> sudoku_store::Result<()> {
-        let record = store.puzzle(id)?;
-        if record.status == PuzzleStatus::Draft {
-            let draft = DraftPuzzle::from_record(record)?;
-            let photo = ReviewPhoto::load(store, id, self.waker.clone());
-            return self.show_review(draft, photo, tx);
-        }
-        let puzzle = FinalizedPuzzle::from_record(record)?;
-        let attempt = match store.current_attempt(id)? {
-            Some(attempt) => store.attempt(&attempt)?,
-            None => puzzles::start_attempt(store, &puzzle, now(tx))?,
-        };
-        self.show_play(puzzle, attempt, tx)
-    }
-
-    fn show_review(
-        &mut self,
-        draft: DraftPuzzle,
-        photo: ReviewPhoto,
-        tx: &mut Tx,
-    ) -> sudoku_store::Result<()> {
+    fn show_review(&mut self, draft: DraftPuzzle, photo: ReviewPhoto, tx: &mut Tx) -> Result<()> {
         let review = Review::new(draft)?;
-        self.leave_screen(tx);
-        self.screen = Screen::Review(Box::new(ReviewScreen::new(review, photo)));
-        self.arrive(tx);
+        self.show_screen(Screen::Review(ReviewScreen::new(review, photo).into()), tx);
         Ok(())
     }
 
@@ -184,39 +198,51 @@ impl State {
         puzzle: FinalizedPuzzle,
         attempt: AttemptRecord,
         tx: &mut Tx,
-    ) -> sudoku_store::Result<()> {
-        let Some(store) = self.store.clone() else {
-            return Ok(());
-        };
-        let mut game = Game::resume(puzzle, attempt, store)?;
-        game.set_check(self.preferences.mistake_check);
-        self.leave_screen(tx);
-        self.screen = Screen::Play(Box::new(PlayScreen::new(game)));
-        self.arrive(tx);
-        self.resume_timer(tx);
+    ) -> Result<()> {
+        if let Some(store) = self.store.clone() {
+            self.show_game(Game::resume(puzzle, attempt, store)?, tx);
+        }
         Ok(())
     }
 
+    fn show_game(&mut self, mut game: Game<Store>, tx: &mut Tx) {
+        game.set_check(self.preferences.mistake_check);
+        self.show_screen(Screen::Play(PlayScreen::new(game).into()), tx);
+        self.resume_timer(tx);
+    }
+
+    fn show_screen(&mut self, screen: Screen, tx: &mut Tx) {
+        self.leave_screen(tx);
+        self.screen = screen;
+        self.arrive(tx);
+    }
+
     fn leave_screen(&mut self, tx: &mut Tx) {
-        self.dialog = None;
+        self.forget_dialog();
         self.pause_timer(tx);
+        if matches!(self.screen, Screen::Backup { .. }) {
+            self.leave_backup();
+        }
     }
 
     /// Names the window after the new screen and puts the keyboard at its start.
     fn arrive(&mut self, tx: &mut Tx) {
+        self.name_window(tx);
+        tx.focus_when_shown(self.first_stop(), tx.focus_visible());
+    }
+
+    fn name_window(&self, tx: &mut Tx) {
         let title = match &self.screen {
             Screen::Unavailable(_) => None,
             Screen::Library(_) => Some("My puzzles"),
             Screen::Create(_) => Some("New puzzle"),
-            Screen::Review(screen) => Some(screen.review.name()),
-            Screen::Play(screen) => Some(screen.game.name()),
+            Screen::Backup { .. } => Some("Backup"),
+            _ => self.puzzle().map(|puzzle| puzzle.name.as_str()),
         };
         tx.set_title(match title {
             Some(title) => format!("{title} - {APP_NAME}"),
             None => APP_NAME.into(),
         });
-        let ring = tx.focus_visible();
-        tx.focus_when_shown(self.first_stop(), ring);
     }
 
     fn first_stop(&self) -> String {
@@ -225,15 +251,31 @@ impl State {
             Screen::Library(screen) => screen.first_stop(),
             Screen::Create(_) => "choose-photo".into(),
             Screen::Review(screen) => view::cell_key(screen.review.selected()),
-            Screen::Play(screen) => view::cell_key(screen.game.selected()),
+            Screen::Play(screen) => match &screen.replay {
+                None => view::cell_key(screen.game.selected()),
+                Some(replay) if replay.move_count() == 0 => "history-toggle".into(),
+                Some(_) => HISTORY.into(),
+            },
+            Screen::Replay(screen) if screen.replay.move_count() == 0 => "new-attempt".into(),
+            Screen::Replay(_) => HISTORY.into(),
+            Screen::Details(screen) => screen.first_stop().into(),
+            Screen::Backup { empty: true } => "open-backup".into(),
+            Screen::Backup { empty: false } => "create-backup".into(),
         }
     }
 
     /// Hands the keyboard back to the board after the mouse used a control beside it.
     pub(crate) fn focus_board(&self, ring: bool, tx: &mut Tx) {
-        if matches!(self.screen, Screen::Review(_) | Screen::Play(_)) {
+        if self.has_board() {
             tx.focus(self.first_stop(), ring);
         }
+    }
+
+    fn has_board(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Review(_) | Screen::Play(_) | Screen::Replay(_)
+        )
     }
 
     pub(crate) fn data_folder(&self) -> Option<String> {
@@ -253,6 +295,9 @@ impl State {
     }
 
     pub(crate) fn select(&mut self, cell: CellIndex) {
+        if let Some(replay) = self.replay_mut() {
+            return replay.select(cell);
+        }
         match &mut self.screen {
             Screen::Review(screen) => screen.review.select(cell),
             Screen::Play(screen) => screen.game.select(cell),
@@ -261,6 +306,9 @@ impl State {
     }
 
     pub(crate) fn enter(&mut self, value: Digit, tx: &mut Tx) {
+        if self.replay().is_some() {
+            return;
+        }
         match self.screen {
             Screen::Review(_) => self.enter_clue(value, tx),
             Screen::Play(_) => self.play(value, tx),
@@ -269,13 +317,27 @@ impl State {
     }
 
     pub(crate) fn show_dialog(&mut self, dialog: Dialog, tx: &mut Tx) {
+        self.forget_dialog();
         self.dialog = Some(dialog);
         tx.focus_when_shown(view::dialog_key(dialog), tx.focus_visible());
     }
 
     pub(crate) fn close_dialog(&mut self, tx: &mut Tx) {
+        self.forget_dialog();
+        self.focus_board(tx.focus_visible(), tx);
+    }
+
+    fn forget_dialog(&mut self) {
         self.dialog = None;
-        self.focus_board(false, tx);
+        self.dialog_problem = None;
+        self.removal = None;
+        self.field = TextEdit::new("");
+    }
+
+    pub(crate) fn show_notice(&mut self, message: &str, tx: &mut Tx) {
+        announce(message, tx);
+        self.notice = Some((message.into(), tx.clock() + NOTICE_STAYS.as_secs_f64()));
+        tx.wake_after(NOTICE_STAYS);
     }
 
     pub fn on_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -289,8 +351,14 @@ impl State {
             self.run(command, tx);
             return true;
         }
-        if self.dialog.is_some() || !matches!(self.screen, Screen::Review(_) | Screen::Play(_)) {
+        if self.dialog.is_some() || !self.has_board() {
             return false;
+        }
+        if self.replay().is_some() {
+            if let Shortcut::Move(direction) = shortcut {
+                self.arrow_in_replay(direction, tx);
+            }
+            return true;
         }
         match shortcut {
             Shortcut::Move(direction) => {
@@ -341,6 +409,9 @@ impl State {
 
     pub fn on_quit(&mut self, tx: &mut Tx) {
         self.pause_timer(tx);
+        if let Backup::Working { job, .. } = std::mem::take(&mut self.backup) {
+            job.stop();
+        }
         self.save_placement();
     }
 
@@ -350,9 +421,14 @@ impl State {
             self.started = true;
             self.arrive(tx);
         }
-        if self.unsaved_placement.is_some_and(|(_, due)| clock >= due) {
+        if self.unsaved_placement.is_some_and(|(_, due)| clock >= due) && !self.is_restoring() {
             self.save_placement();
         }
+        if self.notice.as_ref().is_some_and(|(_, due)| clock >= *due) {
+            self.notice = None;
+            changed = true;
+        }
+        changed |= self.poll_backup(tx);
         changed |= match self.screen {
             Screen::Create(_) => self.poll_create(tx),
             Screen::Review(_) => self.poll_photo(tx),

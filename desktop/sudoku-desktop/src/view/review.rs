@@ -19,6 +19,7 @@ pub fn review(screen: &ReviewScreen, sizes: Panel, colors: &Palette) -> El {
         cells: all_cells().map(|index| screen.review.cell(index)).collect(),
         completed: false,
         read_only: false,
+        replay: false,
     };
     row()
         .key("review")
@@ -32,10 +33,10 @@ fn panel(screen: &ReviewScreen, sizes: Panel, colors: &Palette) -> El {
     let width = sizes.panel;
     let review = &screen.review;
     let selected = review.clues().get(review.selected());
-    let hint = if matches!(screen.photo, ReviewPhoto::None) {
-        "Select a square, then use 1–9 or Delete. Your draft saves automatically."
-    } else {
-        "Highlighted clues need review. Compare them with your original photo."
+    let hint = match (review.uncertain_count(), &screen.photo) {
+        (0, _) => "Select a square, then use 1–9 or Delete. Your draft saves automatically.",
+        (_, ReviewPhoto::None) => "Highlighted clues need review.",
+        _ => "Highlighted clues need review. Compare them with your original photo.",
     };
     let base = col()
         .key("panel")

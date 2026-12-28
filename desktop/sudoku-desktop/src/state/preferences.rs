@@ -129,7 +129,19 @@ impl State {
         self.save_setting(MISTAKE_CHECK, if on { "on" } else { "off" }, tx);
     }
 
-    fn save_setting(&self, name: &str, value: &str, tx: &mut Tx) {
+    /// Saves what changed while a restore had the database.
+    pub(super) fn save_delayed_settings(&mut self, tx: &mut Tx) {
+        if std::mem::take(&mut self.settings_delayed) {
+            self.set_theme(self.preferences.theme, tx);
+            self.set_mistake_check(self.preferences.mistake_check, tx);
+        }
+    }
+
+    fn save_setting(&mut self, name: &str, value: &str, tx: &mut Tx) {
+        if self.is_restoring() {
+            self.settings_delayed = true;
+            return;
+        }
         if let Some(store) = &self.store
             && let Err(error) = store.save_setting(name, value)
         {

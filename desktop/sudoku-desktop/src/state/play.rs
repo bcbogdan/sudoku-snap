@@ -3,13 +3,12 @@ use sudoku_core::board::Digit;
 use sudoku_store::{Result, Store};
 
 use super::{Screen, State, TICK, announce, announce_error, now};
-use crate::{
-    game::{Event, Game},
-    puzzles,
-};
+use crate::game::{Event, Game, Replay};
 
 pub struct PlayScreen {
     pub game: Game<Store>,
+    /// Shown instead of the game while there is one.
+    pub replay: Option<Replay>,
     /// Why the last change was not saved. The board still shows what is.
     pub problem: Option<String>,
     pub timer_problem: Option<String>,
@@ -19,6 +18,7 @@ impl PlayScreen {
     pub fn new(game: Game<Store>) -> Self {
         Self {
             game,
+            replay: None,
             problem: None,
             timer_problem: None,
         }
@@ -76,7 +76,9 @@ impl State {
     }
 
     fn change(&mut self, tx: &mut Tx, change: impl FnOnce(&mut Game<Store>) -> Result<Event>) {
-        if let Screen::Play(screen) = &mut self.screen {
+        if let Screen::Play(screen) = &mut self.screen
+            && screen.replay.is_none()
+        {
             let result = change(&mut screen.game);
             let completed = matches!(result, Ok(Event::Completed { .. }));
             screen.report(result, tx);
@@ -89,6 +91,7 @@ impl State {
     pub(crate) fn toggle_notes(&mut self, tx: &mut Tx) {
         if let Screen::Play(screen) = &mut self.screen
             && !screen.game.completed()
+            && screen.replay.is_none()
         {
             let event = screen.game.toggle_notes_mode();
             announce(&event.to_string(), tx);
@@ -101,18 +104,6 @@ impl State {
         if let Screen::Play(screen) = &mut self.screen {
             let event = screen.game.set_check(on);
             announce(&event.to_string(), tx);
-        }
-    }
-
-    pub(crate) fn start_new_attempt(&mut self, tx: &mut Tx) {
-        let (Some(store), Screen::Play(screen)) = (self.store.clone(), &self.screen) else {
-            return;
-        };
-        let puzzle = screen.game.puzzle().clone();
-        let started = puzzles::start_attempt(&store, &puzzle, now(tx));
-        let shown = started.and_then(|attempt| self.show_play(puzzle, attempt, tx));
-        if let (Err(error), Screen::Play(screen)) = (shown, &mut self.screen) {
-            screen.report(Err(error), tx);
         }
     }
 

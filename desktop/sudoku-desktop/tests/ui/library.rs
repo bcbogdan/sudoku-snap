@@ -86,25 +86,27 @@ fn a_damaged_attempt_can_be_replaced() {
     let home = Home::new();
     home.add_game("bad", "Brisk Fern", &[(2, 4), (3, 6)]);
     home.add_game("good", "Quiet Meadow", &[]);
-    let database = Connection::open(home.database()).unwrap();
-    database
-        .execute("DELETE FROM moves WHERE attempt_id = 'bad-attempt'", [])
-        .unwrap();
+    home.sql("DELETE FROM moves WHERE attempt_id = 'bad-attempt'");
 
     let mut window = home.open();
     assert!(window.shows("good"));
     assert!(window.name("bad").ends_with("latest attempt can’t be read"));
     window.press("bad");
-    assert_eq!(
-        window.spoken(),
-        ["This attempt’s saved moves are damaged, so it cannot be opened."]
+    let problem = "This attempt’s saved moves are damaged, so it cannot be opened.";
+    assert_eq!(window.spoken(), [problem]);
+    assert_eq!(window.focused().as_deref(), Some("new-attempt"));
+    assert!(
+        window
+            .name("attempt-1")
+            .ends_with("damaged, so this attempt can’t be opened.")
     );
     window.audit();
-    window.press("start-again");
-    assert_eq!(window.name("title"), "Brisk Fern");
+    window.key(Key::Enter);
+    window.type_text("4");
     window.command('l');
     window.press("bad");
     assert_eq!(window.name("title"), "Brisk Fern");
+    assert!(window.name("cell-2").ends_with(", 4"));
 }
 
 #[test]

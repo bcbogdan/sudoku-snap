@@ -5,7 +5,7 @@ use sudoku_store::Store;
 use super::{Screen, State, announce, announce_error, is_rule, now, pixels};
 use crate::{
     cell::Flag,
-    photo::{Image, PhotoError, decode},
+    photo::{PhotoError, SavedPhoto, open_saved},
     review::Review,
 };
 
@@ -13,7 +13,7 @@ pub const ZOOM_LEVELS: [f32; 7] = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0];
 
 pub enum ReviewPhoto {
     None,
-    Loading(Reply<Result<Image, PhotoError>>),
+    Loading(Reply<Result<SavedPhoto, PhotoError>>),
     Ready(Pixels),
     Failed,
 }
@@ -27,8 +27,7 @@ impl ReviewPhoto {
             Ok(None) => return Self::None,
             Err(_) => return Self::Failed,
         };
-        let work = move || decode(photo.bytes.into(), photo.quarter_turns);
-        match rune::task::spawn_reply("open-photo", wake, work) {
+        match rune::task::spawn_reply("open-photo", wake, move || open_saved(photo)) {
             Ok(reply) => Self::Loading(reply),
             Err(_) => Self::Failed,
         }
@@ -116,7 +115,13 @@ impl State {
             return false;
         };
         screen.photo = match result {
-            Ok(Ok(image)) => ReviewPhoto::Ready(pixels(image)),
+            Ok(Ok(photo)) => {
+                if let (Some(turns), Some(store)) = (photo.found_turns, &self.store) {
+                    // If this fails, the next visit just finds out again.
+                    let _ = store.set_photo_turns(&screen.review.record().id, turns);
+                }
+                ReviewPhoto::Ready(pixels(photo.upright))
+            }
             _ => {
                 announce("Could not open the original photo.", tx);
                 ReviewPhoto::Failed

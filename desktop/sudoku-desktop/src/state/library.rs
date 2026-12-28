@@ -1,9 +1,7 @@
 use rune::Tx;
-use sudoku_core::puzzle::FinalizedPuzzle;
-use sudoku_store::{Library, LibraryEntry, Result, Store, StoreError};
+use sudoku_store::{Library, LibraryEntry, Result, Store};
 
-use super::{Screen, State, announce, announce_error, now};
-use crate::puzzles;
+use super::{Screen, State, announce};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
@@ -33,18 +31,12 @@ impl Filter {
     }
 }
 
-pub struct Problem {
-    pub message: String,
-    /// A puzzle whose attempt is damaged can still be played from the start.
-    pub playable_puzzle: Option<String>,
-}
-
 pub struct LibraryScreen {
     pub library: Library,
     pub filter: Filter,
     /// Places in `library.entries`.
     pub shown: Vec<usize>,
-    pub problem: Option<Problem>,
+    pub problem: Option<String>,
 }
 
 impl LibraryScreen {
@@ -96,38 +88,13 @@ impl State {
         }
     }
 
-    pub(super) fn library_problem(&mut self, puzzle_id: &str, error: &StoreError, tx: &mut Tx) {
-        let damaged_attempt = matches!(error, StoreError::Damaged("attempt"));
-        let message = if damaged_attempt {
-            "This attempt’s saved moves are damaged, so it cannot be opened.".into()
-        } else {
-            error.to_string()
-        };
-        announce_error(&message, tx);
-        if let Screen::Library(screen) = &mut self.screen {
-            if damaged_attempt {
-                tx.focus_when_shown("start-again", tx.focus_visible());
+    /// Goes to the library to say why a puzzle did not open.
+    pub(super) fn explain_in_library(&mut self, result: Result<()>, tx: &mut Tx) {
+        if let Err(error) = result {
+            if !matches!(self.screen, Screen::Library(_)) {
+                self.show_library(tx);
             }
-            screen.problem = Some(Problem {
-                message,
-                playable_puzzle: damaged_attempt.then(|| puzzle_id.into()),
-            });
+            self.show_problem(error.to_string(), tx);
         }
-    }
-
-    /// Leaves a damaged attempt alone and starts another one on the same puzzle.
-    pub(crate) fn start_again(&mut self, puzzle_id: &str, tx: &mut Tx) {
-        if let Err(error) = self.try_start_again(puzzle_id, tx) {
-            self.library_problem(puzzle_id, &error, tx);
-        }
-    }
-
-    fn try_start_again(&mut self, puzzle_id: &str, tx: &mut Tx) -> Result<()> {
-        let Some(store) = self.store.clone() else {
-            return Ok(());
-        };
-        let puzzle = FinalizedPuzzle::from_record(store.puzzle(puzzle_id)?)?;
-        let attempt = puzzles::start_attempt(&store, &puzzle, now(tx))?;
-        self.show_play(puzzle, attempt, tx)
     }
 }

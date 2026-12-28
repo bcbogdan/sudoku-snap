@@ -1,6 +1,6 @@
 //! Buttons, badges and messages shared by the screens.
 
-use rune::{El, Icon, LiveRegion, TextStyle, Tx, icon, row, text};
+use rune::{Color, El, Icon, LiveRegion, TextStyle, Tx, el, icon, row, text};
 
 use super::icons;
 use crate::{
@@ -19,6 +19,7 @@ const SMALL_ICON_SIZE: f32 = 16.0;
 pub enum Look {
     Outline,
     Ink,
+    Flash,
     Quiet,
 }
 
@@ -71,6 +72,7 @@ impl<'a> Button<'a> {
         let color = match (self.enabled, self.look) {
             (false, _) | (_, Look::Quiet) => colors.ink_2,
             (_, Look::Ink) => colors.card,
+            (_, Look::Flash) => theme::on_flash(),
             (_, Look::Outline) => colors.ink,
         };
         let label = text(self.label).font(theme::CONTROL).color(color);
@@ -109,6 +111,11 @@ pub fn surface(key: String, look: Look, enabled: bool, colors: &Palette) -> El {
             .border(1.0, colors.ink)
             .hover_fill(colors.ink_2)
             .press_fill(colors.ink_2),
+        Look::Flash => base
+            .fill(colors.flash)
+            .border(1.0, colors.flash)
+            .hover_fill(theme::flash_hover())
+            .press_fill(theme::flash_pressed()),
         Look::Outline => base
             .fill(colors.card)
             .border(1.0, colors.ink)
@@ -186,6 +193,7 @@ pub enum BadgeKind {
     Neutral,
     Completed,
     Draft,
+    Replaying,
 }
 
 pub fn badge(kind: BadgeKind, label: &str, colors: &Palette) -> El {
@@ -194,6 +202,7 @@ pub fn badge(kind: BadgeKind, label: &str, colors: &Palette) -> El {
         BadgeKind::Neutral => (&icons::CIRCLE, colors.peer, colors.ink_2),
         BadgeKind::Completed => (&icons::CHECK, colors.completed_soft, colors.completed),
         BadgeKind::Draft => (&icons::PENCIL, colors.flash_soft, colors.ink),
+        BadgeKind::Replaying => (&icons::HISTORY, colors.flash, theme::on_flash()),
     };
     row()
         .items_center()
@@ -227,6 +236,20 @@ pub fn alert(key: &str, message: &str, width: f32, colors: &Palette) -> El {
                 .color(colors.mistake)
                 .w(room)
                 .wrap(),
+        )
+}
+
+/// A bar filled up to `share`, from 0 to 1. What it means is up to the caller to say.
+pub fn progress(share: f64, width: f32, color: Color, colors: &Palette) -> El {
+    const HEIGHT: f32 = 8.0;
+    el().size(width, HEIGHT)
+        .radius(HEIGHT / 2.0)
+        .fill(colors.line)
+        .child(
+            el().absolute(0.0, 0.0)
+                .size(width * share as f32, HEIGHT)
+                .radius(HEIGHT / 2.0)
+                .fill(color),
         )
 }
 

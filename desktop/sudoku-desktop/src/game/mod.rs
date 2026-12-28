@@ -1,6 +1,7 @@
 //! One play-through of a puzzle, with no UI types.
 
 mod event;
+mod replay;
 mod store;
 mod timer;
 
@@ -17,6 +18,7 @@ use sudoku_store::{Result, StoreError};
 use crate::cell::{Cell, Direction, Flag, neighbour};
 
 pub use event::{Event, time_label};
+pub use replay::Replay;
 pub use store::AttemptStore;
 use timer::PlayTimer;
 pub use timer::Suspension;
@@ -68,6 +70,23 @@ impl<S: AttemptStore> Game<S> {
 
     pub fn puzzle(&self) -> &FinalizedPuzzle {
         &self.puzzle
+    }
+
+    /// Copies the history once, so stepping through it does not hold up the game.
+    pub fn replay(&self) -> Replay {
+        Replay::new(
+            self.session.export_record(),
+            self.puzzle.clues().clone(),
+            Some(self.puzzle.solution().clone()),
+            Some(self.selected),
+        )
+    }
+
+    /// Takes the puzzle with its new name.
+    pub fn rename(&mut self, puzzle: FinalizedPuzzle) {
+        if puzzle.clues() == self.puzzle.clues() {
+            self.puzzle = puzzle;
+        }
     }
 
     pub fn attempt_id(&self) -> &str {

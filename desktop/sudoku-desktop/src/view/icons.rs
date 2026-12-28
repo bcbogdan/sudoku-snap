@@ -67,6 +67,24 @@ icon!(
 icon!(CIRCLE, "circle", r#"<circle cx="12" cy="12" r="9"/>"#);
 icon!(MINUS, "minus", r#"<path d="M4 12h16"/>"#);
 
+icon!(
+    CLOCK,
+    "clock",
+    r#"<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/>"#
+);
+icon!(
+    HISTORY,
+    "history",
+    r#"<path d="M4 4v5h5M4 9a9 9 0 119 12M12 7v5l3 2"/>"#
+);
+icon!(FIRST, "first", r#"<path d="M5 5v14M18 5l-9 7 9 7z"/>"#);
+icon!(
+    PREVIOUS,
+    "previous",
+    r#"<path d="M20 12H4M10 6l-6 6 6 6"/>"#
+);
+icon!(LAST, "last", r#"<path d="M19 5v14M6 5l9 7-9 7z"/>"#);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +104,11 @@ mod tests {
             &ARROW_RIGHT,
             &CHEVRON_LEFT,
             &HALF_DISC,
+            &CLOCK,
+            &HISTORY,
+            &FIRST,
+            &PREVIOUS,
+            &LAST,
         ] {
             for path in icon.body.split(" d=\"").skip(1) {
                 let path = path.split('"').next().unwrap();

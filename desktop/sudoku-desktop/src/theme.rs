@@ -24,6 +24,21 @@ pub fn on_flash() -> Color {
     Color::srgb(0x0e1a2b)
 }
 
+/// A yellow button under the mouse and pressed, mixed as in `app/components/Button.css`.
+pub fn flash_hover() -> Color {
+    Color::srgb(0xeec73a)
+}
+
+pub fn flash_pressed() -> Color {
+    Color::srgb(0xe2be39)
+}
+
+/// A quarter of the error colour in the dark text, mixed as CSS mixes sRGB.
+pub fn error_on_flash(palette: &Palette) -> Color {
+    let dark = palette.mistake == Color::srgb(0xffb4a5);
+    Color::srgb(if dark { 0x4a414a } else { 0x351e27 })
+}
+
 /// Dims the window behind a dialog.
 pub fn scrim() -> Color {
     Color::srgb(0x000000).alpha(0.45)

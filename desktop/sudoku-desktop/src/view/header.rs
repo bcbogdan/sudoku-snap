@@ -24,54 +24,72 @@ static MARK: rune::Icon = rune::Icon {
 pub fn header(state: &State, colors: &Palette) -> El {
     let start = match state.screen {
         Screen::Library(_) | Screen::Unavailable(_) => brand(colors),
-        _ => Button::new("back", "My puzzles")
-            .icon(&icons::CHEVRON_LEFT)
-            .look(Look::Quiet)
-            .build(colors)
-            .on_press(|state: &mut State, tx: &mut Tx| state.run(Command::ShowLibrary, tx)),
+        _ => {
+            let label = match state.screen {
+                Screen::Play(_) | Screen::Replay(_) => "All attempts",
+                _ => "My puzzles",
+            };
+            Button::new("back", label)
+                .icon(&icons::CHEVRON_LEFT)
+                .look(Look::Quiet)
+                .build(colors)
+                .on_press(|state: &mut State, tx: &mut Tx| state.run(Command::Back, tx))
+        }
     };
-    let (name, status) = match &state.screen {
-        Screen::Review(screen) => (
-            Some(screen.review.name()),
-            Some(badge(BadgeKind::Draft, "Review clues", colors)),
-        ),
-        Screen::Play(screen) if screen.game.completed() => (
-            Some(screen.game.name()),
-            Some(badge(BadgeKind::Completed, "Completed", colors)),
-        ),
-        Screen::Play(screen) => (
-            Some(screen.game.name()),
-            Some(badge(BadgeKind::InProgress, "In progress", colors)),
-        ),
-        _ => (None, None),
+    let status = match &state.screen {
+        Screen::Review(_) => Some((BadgeKind::Draft, "Review clues")),
+        Screen::Play(screen) if screen.replay.is_some() => {
+            Some((BadgeKind::Replaying, "Viewing history"))
+        }
+        Screen::Replay(_) => Some((BadgeKind::Replaying, "Viewing history")),
+        Screen::Play(screen) if screen.game.completed() => {
+            Some((BadgeKind::Completed, "Completed"))
+        }
+        Screen::Play(_) => Some((BadgeKind::InProgress, "In progress")),
+        _ => None,
     };
-    let title = match name {
-        Some(name) => text(name)
+    // The page of a puzzle has its own title and actions, with more room for them.
+    let puzzle = state.puzzle().filter(|_| status.is_some());
+    let title = puzzle.map(|puzzle| {
+        text(puzzle.name.as_str())
             .key("title")
             .role("heading")
             .level(1)
             .font(theme::TITLE)
             .color(colors.ink)
             .max_lines(1)
-            .shrink(),
-        None => rune::el(),
+            .shrink()
+    });
+    let action = |key, label, name: &str| {
+        Button::new(key, label)
+            .look(Look::Quiet)
+            .build(colors)
+            .label(name)
     };
+    let share = puzzle.map(|_| action("share", "Share", "Share puzzle").on_press(State::share));
+    let remove = matches!(state.screen, Screen::Review(_))
+        .then(|| action("remove", "Remove", "Remove puzzle").on_press(State::ask_to_remove));
     row()
+        .key("header")
         .role("banner")
         .h(HEADER_HEIGHT)
         .w_full()
-        .gap(16.0)
+        .gap(GAP)
         .items_center()
         .child(start)
         .child(
             row()
+                .key("place")
                 .grow(1.0)
                 .shrink()
                 .gap(12.0)
                 .items_center()
-                .child(title)
-                .children(status),
+                .children(title)
+                .children(puzzle.map(|_| rename_button(colors)))
+                .children(status.map(|(kind, label)| badge(kind, label, colors))),
         )
+        .children(share)
+        .children(remove)
         .child(
             Button::new("preferences", "Preferences")
                 .look(Look::Quiet)
@@ -83,8 +101,13 @@ pub fn header(state: &State, colors: &Palette) -> El {
         )
 }
 
+pub fn rename_button(colors: &Palette) -> El {
+    icon_button("rename", "Rename puzzle", &icons::PENCIL, true, colors).on_press(State::ask_name)
+}
+
 fn brand(colors: &Palette) -> El {
     row()
+        .key("brand")
         .items_center()
         .gap(GAP)
         .child(icon(&MARK, 28.0).color(colors.ink))
