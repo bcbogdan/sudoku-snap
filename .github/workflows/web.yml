@@ -17,9 +17,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [rust, typescript]
+        # The first is what players get; each of the others changes one switch.
+        include:
+          - { engine: rust, scanner: rust }
+          - { engine: typescript, scanner: rust }
+          - { engine: rust, scanner: current }
     env:
       NEXT_PUBLIC_SUDOKU_ENGINE: ${{ matrix.engine }}
+      NEXT_PUBLIC_SUDOKU_SCANNER: ${{ matrix.scanner }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,7 +45,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-results-${{ matrix.engine }}
+          name: browser-results-${{ matrix.engine }}-${{ matrix.scanner }}
           path: test-results/
 
   core:

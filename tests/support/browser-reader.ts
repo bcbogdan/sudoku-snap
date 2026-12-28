@@ -3,8 +3,15 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
 
-/** Bundles the production photo reader and serves it, with its OCR assets, on localhost. */
-export async function serveReader(port: number) {
+// The Rust scanner's worker is a module, the current one uses importScripts.
+const readers = {
+  current: { entry: 'lib/localSudokuReader.ts', workerFormat: 'iife' },
+  rust: { entry: 'lib/rust-photo-reader.ts', workerFormat: 'es' },
+} as const;
+
+/** Bundles a production photo reader and serves it, with its OCR assets, on localhost. */
+export async function serveReader(port: number, name: keyof typeof readers = 'current') {
+  const { entry, workerFormat } = readers[name];
   const root = process.cwd();
   const output = await mkdtemp(
     path.join(process.env.OCR_EVALUATION_TEMP_DIR ?? '/tmp/opencode', 'ocr-evaluation-'),
@@ -12,12 +19,15 @@ export async function serveReader(port: number) {
   await build({
     configFile: false,
     publicDir: false,
+    worker: { format: workerFormat },
     build: {
       outDir: output,
-      lib: {
-        entry: path.join(root, 'lib/localSudokuReader.ts'),
-        formats: ['es'],
-        fileName: () => 'reader.js',
+      // Vite's library mode would inline the Wasm that browsers normally download.
+      assetsInlineLimit: 0,
+      rollupOptions: {
+        input: path.join(root, entry),
+        preserveEntrySignatures: 'strict',
+        output: { entryFileNames: 'reader.js' },
       },
       minify: true,
     },

@@ -97,6 +97,9 @@ Twenty-four of the puzzles come from `wichtounet/sudoku_dataset`, as do most dev
 from different phones. They say little about books, screens or recent phones, and may include
 some of the thumbnails mentioned below.
 
+The same photos through the web app's own decoding, worker and Wasm in Chromium gave the same
+result, except that the filled-in puzzle's one wrong cell came out right.
+
 ## Synthetic pages
 
 These are drawn by `tests/synthetic-pages.mts`, not photographed. Each split has 72 puzzles and
@@ -121,8 +124,51 @@ look. The 150 flags on correct digits come mostly from fonts with digits of unev
 | Memory                             | 5–27 MB added to the process | 166–270 MB across browser processes |
 
 The two memory figures are measured differently and only show the order of magnitude. As
-WebAssembly the scanner is 143 KB, 81 KB compressed, including its weights. It has not been
-connected to the web app.
+WebAssembly the scanner is 142 KB, 82 KB compressed, including its weights.
+
+## In the web app
+
+The web app uses this scanner. `NEXT_PUBLIC_SUDOKU_SCANNER=current` at build time selects OpenCV.js
+and Tesseract instead. `lib/photo-reader.ts` makes the choice, and neither build downloads the other's
+files. The main thread reads the photo's size from its header. A worker, one per photo, decodes it
+straight to the scanner's 1800 pixels and scans it. Stopping the worker cancels the scan.
+
+Measured on 28 December 2026 in Chromium 153, on the same shared machine:
+
+- **Accuracy:** digits, flags and turns are the same as natively on all 13 fixtures and all 26
+  development photos. The browser's low, medium and high quality reductions and its full-size
+  pixels also all gave the same result.
+- **Download:** 151 KB (85 KB with gzip) against 17.8 MB (7.9 MB) for the current scanner.
+
+|                                  | Current: first, later | Peak    | Rust: first, later | Peak    |
+| -------------------------------- | --------------------- | ------- | ------------------ | ------- |
+| `original` fixture               | 2.6 s, 1.9 s          | +193 MB | 0.5 s, 0.4 s       | +43 MB  |
+| 12 megapixels                    | 3.6 s, 3.2 s          | +279 MB | 0.7 s, 0.5 s       | +82 MB  |
+| 48 megapixels                    | 3.9 s, 3.5 s          | +420 MB | 1.0 s, 0.7 s       | +267 MB |
+| `original`, quarter of a core    | 13.6 s, 13.1 s        |         | 2.0 s, 2.1 s       |         |
+| 12 megapixels, quarter of a core | 20.2 s, 20.7 s        |         | 3.7 s, 3.7 s       |         |
+| 48 megapixels, quarter of a core | 23.2 s, 21.7 s        |         | 4.2 s, 3.9 s       |         |
+
+"Quarter of a core" is a CPU quota on the whole browser, as a rough stand-in for a slow phone:
+DevTools throttling does not reach workers. Images without a Sudoku take about three times as long
+as puzzles. Memory at 48 megapixels is almost all the decoded photo. WebKit on Linux needs about
+430 MB for that step, and 590 MB without resizing while decoding.
+
+It relies on `OffscreenCanvas` with a 2D context and module workers, so Safari 16.4 or later; the
+current scanner needs `OffscreenCanvas` too. The resize options of `createImageBitmap` only save
+memory, and a browser that ignores them still gets a correct reading.
+
+Known limits:
+
+- A photo taken sideways gives upright clues, but the review screen shows it as it was taken. The
+  scanner reports the turns, but the page reloads between scanning and review, so showing it
+  upright needs a new field in the saved puzzle.
+- Chromium and Firefox cannot open HEIC photos. The player is asked for a JPEG or PNG.
+
+To make this scanner permanent, delete the switch together with `lib/localSudokuReader.ts`,
+`lib/sudoku-preprocess.worker.ts`, `lib/sudoku-reader-protocol.ts`, `lib/sudoku-image-processing.ts`,
+`lib/digit-recognition.ts`, `lib/image-polarity.ts`, `scripts/copy-assets.mjs`, their tests and the
+OpenCV and Tesseract packages.
 
 ## Runtime
 
@@ -151,7 +197,7 @@ most 81 cells, so the size mattered more than the speed.
 
 ## Not verified
 
-- macOS, and a browser build of the scanner.
+- macOS, and real phones, including Safari on iOS with a 48 megapixel photo.
 - That retraining reproduces `digits.bin` byte for byte.
 - Photos other than those above; most development photos show one newspaper's typeface.
 
@@ -163,5 +209,6 @@ npx tsx tests/scan-comparison.mts --labels photos/labels.json --negatives photos
 ```
 
 Without `--labels` it runs the fixtures. `--only-new` skips the browser scanner and
-`--upright` turns sideways photos first. The label format is in
+`--upright` turns sideways photos first. `--web` adds the scanner as the web app runs it, in
+Chromium, and lists every cell that differs from the native result. The label format is in
 `tests/scan-comparison-cases.ts`.

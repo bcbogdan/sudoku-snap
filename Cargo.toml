@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/digit-trainer", "crates/sudoku-core", "crates/sudoku-scan", "crates/sudoku-wasm"]
+members = ["crates/digit-trainer", "crates/sudoku-core", "crates/sudoku-scan", "crates/sudoku-scan-wasm", "crates/sudoku-wasm"]
 resolver = "3"
 
 # Unoptimized image processing would make its tests take minutes.

@@ -51,6 +51,7 @@ crates/
   sudoku-core/      rules, solver, history, timing, share links, backup format
   sudoku-wasm/      thin browser binding
   sudoku-scan/      photo pixels -> 81 cells + confidence (phase 4)
+  sudoku-scan-wasm/ thin browser binding for the scanner, downloaded only for photos
 desktop/            separate Cargo workspace
   sudoku-store/     SQLite persistence
   sudoku-desktop/   Rune app
@@ -205,7 +206,8 @@ If it fails, desktop ships with manual entry, share links and backup import. Web
 its current scanner until the new one passes the same gate in browsers.
 
 **Outcome:** `crates/sudoku-scan` passes on the fixtures, the development photos and the separate
-evaluation photos. See `docs/rust-scanner-evaluation.md`.
+evaluation photos. The web app uses it unless a build selects the previous reader. See
+`docs/rust-scanner-evaluation.md`.
 
 ### Phase 5: Rune trial
 

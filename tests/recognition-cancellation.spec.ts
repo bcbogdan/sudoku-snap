@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
+import { scannerAsset } from './support/scanner';
 
 test('cancelling a photo read releases the create screen without saving a draft', async ({
   page,
@@ -12,7 +13,7 @@ test('cancelling a photo read releases the create screen without saving a draft'
   const loading = new Promise<void>((resolve) => {
     observedLoad = resolve;
   });
-  await page.route('**/vendor/opencv.js', async (route) => {
+  await page.route(scannerAsset, async (route) => {
     observedLoad();
     await holdLoad;
     await route.abort();

@@ -58,13 +58,16 @@ planned desktop app; see the [multiplatform plan](docs/multiplatform-plan.md).
 `crates/sudoku-wasm` exposes it to the browser. Its compiled output is committed in
 `lib/core-wasm`, so running or deploying the web app needs no Rust toolchain.
 
-After changing either crate, run `npm run build:wasm`. It needs the toolchain in
+After changing any of these crates, run `npm run build:wasm`. It needs the toolchain in
 `rust-toolchain.toml` and a matching `wasm-bindgen-cli`; CI fails if the output is stale.
 
 The previous TypeScript engine remains for now as a fallback: build with
 `NEXT_PUBLIC_SUDOKU_ENGINE=typescript`. Both engines read and write the same saved games.
 
-OpenCV and Tesseract use their own Wasm runtimes for local OCR, served from `public/vendor`.
+Photos are read by the Rust scanner, `crates/sudoku-scan`. The previous OpenCV and Tesseract reader
+remains for now as a fallback: build with `NEXT_PUBLIC_SUDOKU_SCANNER=current` to use it, and set
+the same variable when running `npm run test:e2e`. Its Wasm is a separate download in `lib/scan-wasm`, fetched only when a photo
+is scanned. See [the scanner evaluation](docs/rust-scanner-evaluation.md#in-the-web-app).
 
 See [the engine/storage contract](docs/web-core-rollout.md) and
 [validation and performance](docs/core-correctness-performance.md).

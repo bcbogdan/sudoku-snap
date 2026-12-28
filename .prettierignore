@@ -18,3 +18,4 @@ screen-report/
 tests/fixtures/ocr-evaluation/*.json
 target/
 lib/core-wasm/
+lib/scan-wasm/
