@@ -8,6 +8,8 @@
 use serde_json::json;
 use sudoku_core::{
     board::{Board, CellIndex, Digit},
+    difficulty::Difficulty,
+    generator,
     puzzle::{DraftPuzzle, FinalizedPuzzle},
     session::{Candidate, Command, CommandContext, Effect, SavedTiming, Session},
     solver,
@@ -43,6 +45,26 @@ pub fn solve(clues: &[u8]) -> Result<Vec<u8>> {
         encoded.extend(solution.cells());
     }
     Ok(encoded)
+}
+
+#[wasm_bindgen]
+pub enum Level {
+    Easy,
+    Medium,
+    Hard,
+    Expert,
+}
+
+/// Returns the 81 clues. The same level and seed always give the same puzzle.
+#[wasm_bindgen]
+pub fn generate(level: Level, seed: u64) -> Result<Vec<u8>> {
+    let difficulty = match level {
+        Level::Easy => Difficulty::Easy,
+        Level::Medium => Difficulty::Medium,
+        Level::Hard => Difficulty::Hard,
+        Level::Expert => Difficulty::Expert,
+    };
+    Ok(generator::generate(difficulty, seed)?.clues.into())
 }
 
 /// Returns the JSON record of a new attempt.

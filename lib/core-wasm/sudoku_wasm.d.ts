@@ -5,9 +5,19 @@
  */
 export function solve(clues: Uint8Array): Uint8Array;
 /**
+ * Returns the 81 clues. The same level and seed always give the same puzzle.
+ */
+export function generate(level: Level, seed: bigint): Uint8Array;
+/**
  * Returns the JSON record of a new attempt.
  */
 export function startAttempt(puzzle_id: string, clues: Uint8Array, id: string, at: number): string;
+export enum Level {
+  Easy = 0,
+  Medium = 1,
+  Hard = 2,
+  Expert = 3,
+}
 export enum MoveKind {
   Entry = 0,
   Note = 1,
@@ -40,6 +50,7 @@ export interface InitOutput {
   readonly gamesession_commit: (a: number, b: number) => void;
   readonly gamesession_prepare: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
   readonly gamesession_restore: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+  readonly generate: (a: number, b: number, c: bigint) => void;
   readonly solve: (a: number, b: number, c: number) => void;
   readonly startAttempt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;

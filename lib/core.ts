@@ -1,4 +1,5 @@
-import init, { solve as solveInCore } from './core-wasm/sudoku_wasm.js';
+import init, { generate, Level, solve as solveInCore } from './core-wasm/sudoku_wasm.js';
+import type { Difficulty } from './difficulty';
 import { solve as solveInTypeScript, type Board } from './sudoku';
 
 // Temporary fallback while the shared Rust core proves itself in production. Remove it
@@ -28,4 +29,17 @@ export async function solveWithCore(clues: Board): Promise<Solved> {
   await loadCore();
   const [count, ...solution] = solveInCore(Uint8Array.from(clues));
   return { count, solution: solution.length ? solution : null };
+}
+
+const levels: Record<Difficulty, Level> = {
+  easy: Level.Easy,
+  medium: Level.Medium,
+  hard: Level.Hard,
+  expert: Level.Expert,
+};
+
+/** Always runs in the Rust core; the TypeScript engine has no generator. */
+export async function generateWithCore(difficulty: Difficulty, seed: bigint): Promise<Board> {
+  await loadCore();
+  return Array.from(generate(levels[difficulty], seed));
 }
