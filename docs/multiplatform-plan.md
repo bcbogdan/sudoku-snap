@@ -50,6 +50,7 @@ about 7 ms at 200 moves and 43 ms at 1,000.
 crates/
   sudoku-core/      rules, solver, history, timing, share links, backup format
   sudoku-wasm/      thin browser binding
+  sudoku-backup-wasm/ thin browser binding for backups, downloaded only when used
   sudoku-scan/      photo pixels -> 81 cells + confidence (phase 4)
   sudoku-scan-wasm/ thin browser binding for the scanner, downloaded only for photos
 desktop/            separate Cargo workspace
@@ -183,6 +184,10 @@ newer-version files are rejected without changing existing data.
 
 This is also how puzzles reach the desktop app. Browser storage cannot be read
 directly by another app.
+
+Result, 2026-12-28: passed in Chromium. The format, conflict rules and measurements are in
+`docs/backup-format.md`. The backup module is a separate download of 74 KB gzipped, fetched
+only when used, so the game's own download did not grow.
 
 ### Phase 4: portable scanner prototype
 

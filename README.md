@@ -21,7 +21,14 @@ The history controls and slider replay the original state and every move, includ
 
 Timing counts only while the attempt page is visible and focused. Switching tabs, minimizing, leaving the page or closing the app pauses it. Focused time is saved every second and before moves; completion freezes the duration. Move records store timestamps and focused durations. Existing unfinished attempts retain the duration at their last recorded move as their baseline; completed durations stay unchanged. An abrupt browser/process termination can lose the final unsaved second.
 
-Storage is origin-specific: use the same hostname and port to access your collection. There is no account or cloud synchronization. Clearing browser/site data removes saved puzzles. Rapid board inputs are queued in order and published only after each save. Failed saves show an error beside the board without applying an unsaved move; remaining unsaved queued input is discarded. Choose **Resume editing** and re-enter it, or reload if another tab changed the puzzle. Revision checks reject concurrent stale writes from another tab.
+Storage is origin-specific: use the same hostname and port to access your collection. There is no account or cloud synchronization. Clearing browser/site data removes saved puzzles, so keep a [backup](#backups). After the first save the app asks the browser to protect its storage from automatic clean-up; the browser may refuse. Rapid board inputs are queued in order and published only after each save. Failed saves show an error beside the board without applying an unsaved move; remaining unsaved queued input is discarded. Choose **Resume editing** and re-enter it, or reload if another tab changed the puzzle. Revision checks reject concurrent stale writes from another tab.
+
+## Backups
+
+**Back up** at the end of the library saves every puzzle, photo and attempt in one file.
+**Restore from a file** shows what will be added before saving anything. It never replaces or
+removes what is already there, and restoring the same file twice changes nothing. See
+[the backup format](docs/backup-format.md) for the file, the conflict rules and the limits.
 
 ## Verification
 
@@ -69,6 +76,9 @@ remains for now as a fallback: build with `NEXT_PUBLIC_SUDOKU_SCANNER=current` t
 the same variable when running `npm run test:e2e`. Its Wasm is a separate download in `lib/scan-wasm`, fetched only when a photo
 is scanned. See [the scanner evaluation](docs/rust-scanner-evaluation.md#in-the-web-app).
 
+Backups use the same core through `crates/sudoku-backup-wasm`, a separate download in
+`lib/backup-wasm`, whichever engine is selected.
+
 See [the engine/storage contract](docs/web-core-rollout.md) and
 [validation and performance](docs/core-correctness-performance.md).
 
@@ -87,7 +97,7 @@ Alternatively, run `npx vercel` from this directory to link a project and create
 
 `npm ci` runs `postinstall`, which recreates all locally served OpenCV/Tesseract assets in `public/vendor`. Keep this hook enabled: these generated assets are deliberately not committed. Vercel serves them alongside the Next.js application; the uploaded Sudoku photo is processed in the browser.
 
-IndexedDB data belongs to each origin: localhost, preview URLs, and your production domain have separate collections. Existing local puzzles do not automatically transfer to production. Use a stable production domain to retain the same browser collection.
+IndexedDB data belongs to each origin: localhost, preview URLs, and your production domain have separate collections. Existing local puzzles do not automatically transfer to production; move them with a backup. Use a stable production domain to retain the same browser collection.
 
 This task configures deployment but does not create, link, or publish a Vercel project. See [Vercel configuration](https://vercel.com/docs/project-configuration/vercel-json) and [Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
 
@@ -97,7 +107,7 @@ This is a reconstruction from the referenced conversation's feature requirements
 
 The reader detects predominantly dark backgrounds and reverses their contrast before grid detection and OCR. OpenCV preprocessing and Tesseract recognition run in dedicated workers, requiring Worker, OffscreenCanvas and createImageBitmap support. Assets remain local and lazy-loaded. Workers are terminated on completion, failure or cancellation. Regression fixtures include the original paper photo (32 clues) and `tests/fixtures/dark-highlighted.jpeg`, a white-on-dark screenshot with colored highlights (22 clues). Its expected board is in `dark-highlighted.json`; `tests/dark-image.spec.ts` checks all 81 cells through the actual upload flow.
 
-OCR can miss or misread digits in rotated, blurry, shadowed or unusual-font photos. Always review clues. A successful original-image regression is not a guarantee for other photos. Persistence is device-local; accounts, synchronization and full-library export are not implemented.
+OCR can miss or misread digits in rotated, blurry, shadowed or unusual-font photos. Always review clues. A successful original-image regression is not a guarantee for other photos. Persistence is device-local; accounts and synchronization are not implemented.
 
 ## Storage and tests
 
