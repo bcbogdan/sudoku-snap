@@ -66,7 +66,7 @@ The previous TypeScript engine remains for now as a fallback: build with
 
 OpenCV and Tesseract use their own Wasm runtimes for local OCR, served from `public/vendor`.
 
-A Rust scanner, `crates/sudoku-scan`, is ready to replace them but off by default. Build with
+A Rust scanner, `crates/sudoku-scan`, can replace them but is off by default. Build with
 `NEXT_PUBLIC_SUDOKU_SCANNER=rust` to use it, and set the same variable when running
 `npm run test:e2e`. Its Wasm is a separate download in `lib/scan-wasm`, fetched only when a photo
 is scanned. See [the scanner evaluation](docs/rust-scanner-evaluation.md#in-the-web-app).
