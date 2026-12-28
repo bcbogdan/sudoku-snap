@@ -9,6 +9,7 @@ on:
       - crates/sudoku-scan/**
       - tests/fixtures/**
       - benchmarks/fixtures/persistence.json
+      - benchmarks/fixtures/backup/**
       - public/fonts/**
       - app/styles/**
       - app/components/Icon.tsx
@@ -20,6 +21,7 @@ on:
       - crates/sudoku-scan/**
       - tests/fixtures/**
       - benchmarks/fixtures/persistence.json
+      - benchmarks/fixtures/backup/**
       - public/fonts/**
       - app/styles/**
       - app/components/Icon.tsx

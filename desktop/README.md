@@ -30,17 +30,30 @@ and a Vulkan driver. Choosing a photo needs a desktop portal, such as
 
 ## Keys
 
-| Key                        | Action                          |
-| -------------------------- | ------------------------------- |
-| Ctrl+N, Ctrl+O, Ctrl+V     | New puzzle, open or paste photo |
-| Ctrl+L                     | My puzzles                      |
-| Ctrl+Z                     | Undo                            |
-| Ctrl+comma, Ctrl+W, Ctrl+Q | Preferences, close, quit        |
-| Arrows, 1 to 9             | Move, enter a digit or note     |
-| 0, Backspace, Delete       | Erase                           |
-| N                          | Turn notes on or off            |
+| Key                        | Action                         |
+| -------------------------- | ------------------------------ |
+| Ctrl+N, Ctrl+O             | New puzzle, open a photo       |
+| Ctrl+V                     | Paste a photo or a puzzle link |
+| Ctrl+L                     | My puzzles                     |
+| Ctrl+[                     | Back                           |
+| Ctrl+Y                     | Move history, or back to play  |
+| Ctrl+Z                     | Undo                           |
+| Ctrl+comma, Ctrl+W, Ctrl+Q | Preferences, close, quit       |
+| Arrows, 1 to 9             | Move, enter a digit or note    |
+| Left, Right, Home, End     | Step through moves in a replay |
+| 0, Backspace, Delete       | Erase                          |
+| N                          | Turn notes on or off           |
 
 On a Mac, use Command instead of Ctrl.
+
+## Backups
+
+"Back up or restore" in the library writes and reads the same files as the web app, which is how
+puzzles move between the two. [The format](../docs/backup-format.md) decides what a restore adds.
+[What differs from the web app](../docs/desktop-behaviour.md) is listed separately.
+
+The file does not say how to turn a photo upright, because the web app does not record it. A
+restored photo is read again the first time it is opened, and the answer is saved.
 
 ## Develop
 
@@ -62,6 +75,7 @@ which Linux without a GPU needs `mesa-vulkan-drivers`. To run the kill test hard
 
 ```sh
 SUDOKU_KILLS=1000 cargo test --release -p sudoku-store --test processes -- --nocapture
+SUDOKU_KILLS=400 cargo test --release -p sudoku-store --test backup -- --nocapture killed
 ```
 
 `cargo run --release --example scan -- photo.jpg` reads photos as the app does and prints the same
