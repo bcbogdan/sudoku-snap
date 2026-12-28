@@ -64,17 +64,17 @@ export default function PuzzleLibrary({
           <Icon name="plus" /> New puzzle
         </a>
       </div>
-      <p className="puzzle-library__summary">
-        <span>
+      <div className="puzzle-library__overview">
+        <p className="puzzle-library__summary">
           {counts.all} {counts.all === 1 ? 'puzzle' : 'puzzles'} · {counts.completed}{' '}
           {counts.completed === 1 ? 'puzzle' : 'puzzles'} completed
-        </span>
+        </p>
         {backup ? (
           <a className="puzzle-library__backup-link" href="#backup">
             {items.length ? 'Back up or restore' : 'Restore a backup'}
           </a>
         ) : null}
-      </p>
+      </div>
       <CollectionFilters
         value={selectedFilter}
         counts={counts}

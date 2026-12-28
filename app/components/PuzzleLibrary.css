@@ -1,8 +1,11 @@
-.puzzle-library__summary {
+.puzzle-library__overview {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-4);
+  font: var(--text-meta);
+}
+.puzzle-library__summary {
   color: var(--color-text-secondary);
   font: var(--text-meta);
 }
