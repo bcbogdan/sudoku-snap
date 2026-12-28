@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import NumberDial from './NumberDial';
 import AppHeader from './components/AppHeader';
+import BackupPanel from './components/BackupPanel';
 import AttemptHistory from './components/AttemptHistory';
 import CreatePuzzle from './components/CreatePuzzle';
 import CopyNotice from './components/CopyNotice';
@@ -24,6 +25,7 @@ import { Icon } from './components/Icon';
 import { CornerFrame } from './components/CornerFrame';
 import './styles/presentation.css';
 import { CommandQueue, type QueueStatus } from '@/lib/command-queue';
+import { useBackup } from '@/lib/use-backup';
 import { useFocusTimer } from '@/lib/use-focus-timer';
 import { puzzleShareURL } from '@/lib/sharing';
 import { solveCached } from '@/lib/solver-client';
@@ -74,6 +76,17 @@ function attemptURL(puzzleId: string, id: string) {
 }
 function dateLabel(value: number) {
   return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+async function readLibrary() {
+  const [puzzles, attempts] = await Promise.all([listPuzzleSummaries(), listAttemptSummaries()]);
+  const groups = attemptsByPuzzle(attempts);
+  const previewIds = puzzles.flatMap((item) => {
+    if (item.status === 'draft') return [];
+    const selected = previewAttempt(groups.get(item.id) ?? []);
+    return selected ? [selected.id] : [];
+  });
+  return { puzzles, attempts, previews: await listAttemptPresentations(previewIds) };
 }
 
 export default function Sudoku() {
@@ -167,6 +180,13 @@ export default function Sudoku() {
   const [dialCell, setDialCell] = useState<number | null>(null);
   const [editingName, setEditingName] = useState(false),
     [nameValue, setNameValue] = useState('');
+  function showLibrary({ puzzles, attempts, previews }: Awaited<ReturnType<typeof readLibrary>>) {
+    setPuzzles(puzzles);
+    setAttempts(attempts);
+    setPresentations(previews.presentations);
+    setUnreadable(previews.unreadable);
+  }
+  const backup = useBackup(async () => showLibrary(await readLibrary()));
   useEffect(() => {
     let cancelled = false;
     const loadAttemptRows = async (puzzleId: string) => {
@@ -178,19 +198,9 @@ export default function Sudoku() {
       setUnreadable(views.unreadable);
     };
     const loadLibrary = async (filter: string | null) => {
-      const [saved, plays] = await Promise.all([listPuzzleSummaries(), listAttemptSummaries()]);
-      const groups = attemptsByPuzzle(plays);
-      const previewIds = saved.flatMap((item) => {
-        if (item.status === 'draft') return [];
-        const selected = previewAttempt(groups.get(item.id) ?? []);
-        return selected ? [selected.id] : [];
-      });
-      const previews = await listAttemptPresentations(previewIds);
+      const library = await readLibrary();
       if (cancelled) return;
-      setPuzzles(saved);
-      setAttempts(plays);
-      setPresentations(previews.presentations);
-      setUnreadable(previews.unreadable);
+      showLibrary(library);
       if (filter === 'in-progress' || filter === 'completed') setCollectionFilter(filter);
     };
     Promise.resolve()
@@ -691,6 +701,17 @@ export default function Sudoku() {
             else url.searchParams.set('filter', filter);
             window.history.replaceState(null, '', url);
           }}
+          backup={
+            <BackupPanel
+              state={backup.state}
+              empty={!puzzles.length}
+              onCreate={() => void backup.create()}
+              onOpen={(file) => void backup.open(file)}
+              onRestore={() => void backup.restore()}
+              onCancel={backup.cancel}
+              onClose={backup.close}
+            />
+          }
         />
       ) : null}
       {screen === 'create' ? (

@@ -47,10 +47,15 @@ export function putAttemptMetadata(tx: IDBTransaction, attempt: Attempt, header:
   tx.objectStore('attemptSummaries').put(attemptSummary(attempt));
   tx.objectStore('timers').put(timerRecord(attempt));
 }
-export function putAttempt(tx: IDBTransaction, attempt: Attempt) {
+/** Pass how many moves are already saved to add only the later ones. */
+export function putAttempt(tx: IDBTransaction, attempt: Attempt, savedMoves = 0) {
   const header = attemptHeader(attempt);
-  attempt.moves.forEach((move, index) =>
-    tx.objectStore('attemptMoves').add({ attemptId: attempt.id, index, move } satisfies StoredMove),
+  attempt.moves.slice(savedMoves).forEach((move, offset) =>
+    tx.objectStore('attemptMoves').add({
+      attemptId: attempt.id,
+      index: savedMoves + offset,
+      move,
+    } satisfies StoredMove),
   );
   putAttemptMetadata(tx, attempt, header);
 }

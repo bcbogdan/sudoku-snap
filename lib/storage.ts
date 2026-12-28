@@ -1,4 +1,6 @@
+import { database } from './database';
 import { getGameEngine } from './game-engine';
+import { requestPersistentStorage } from './persistent-storage';
 import { decodeSharedPuzzle } from './sharing';
 import { randomName, type Puzzle, type Attempt, type Position } from './attempts';
 import { emptyBoard, type Board } from './sudoku';
@@ -8,7 +10,6 @@ import {
   putAttempt,
   putAttemptMetadata,
   putPuzzle,
-  upgradeStorage,
   type ActiveTimer as StoredActiveTimer,
   type AttemptSummary as StoredAttemptSummary,
   type PuzzleSummary as StoredPuzzleSummary,
@@ -17,7 +18,6 @@ import {
 import {
   appendAttempt,
   forgetAttempt,
-  forgetHistory,
   moveRange,
   readAttemptHistory,
   rememberAttempt,
@@ -37,39 +37,6 @@ export type AttemptPresentations = {
   // Requested attempts whose saved records are missing or malformed.
   unreadable: readonly string[];
 };
-let connection: Promise<IDBDatabase> | undefined;
-function database() {
-  if (connection) return connection;
-  connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('sudoku-local', 3);
-    let blocked = false;
-    request.onupgradeneeded = (event) => {
-      upgradeStorage(request.result, request.transaction!, event.oldVersion);
-    };
-    request.onerror = () => reject(request.error ?? new Error('Could not open local storage.'));
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error('Close other Sudoku tabs, then reload to open storage.'));
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      if (blocked) {
-        db.close();
-        return;
-      }
-      db.onversionchange = () => {
-        db.close();
-        connection = undefined;
-        forgetHistory();
-      };
-      resolve(db);
-    };
-  }).catch((error) => {
-    connection = undefined;
-    throw error;
-  });
-  return connection;
-}
 async function readAll<T>(name: string, puzzleId?: string): Promise<T[]> {
   const db = await database();
   return new Promise((resolve, reject) => {
@@ -290,6 +257,7 @@ async function write<T>(
       try {
         hooks?.commit();
         resolve(value);
+        void requestPersistentStorage();
       } catch (error) {
         console.error(
           'Engine acceptance failed after persistence; reloading committed state.',
