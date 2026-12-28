@@ -1,12 +1,16 @@
-// Rebuilds the committed Wasm engine. With --check, only verifies that it is current.
+// Rebuilds the committed Wasm modules. With --check, only verifies that they are current.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const modules = [
+  { crate: 'sudoku-wasm', output: 'lib/core-wasm' },
+  { crate: 'sudoku-scan-wasm', output: 'lib/scan-wasm' },
+];
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = join(root, 'lib/core-wasm');
 const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo');
 
 const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
@@ -26,8 +30,7 @@ execFileSync(
     'wasm',
     '--target',
     'wasm32-unknown-unknown',
-    '-p',
-    'sudoku-wasm',
+    ...modules.flatMap(({ crate }) => ['-p', crate]),
   ],
   {
     cwd: root,
@@ -40,30 +43,41 @@ execFileSync(
   },
 );
 
-const built = mkdtempSync(join(tmpdir(), 'sudoku-wasm-'));
-try {
-  execFileSync(
-    'wasm-bindgen',
-    [
-      join(root, 'target/wasm32-unknown-unknown/wasm/sudoku_wasm.wasm'),
-      '--target',
-      'web',
-      '--out-dir',
-      built,
-    ],
-    { stdio: 'inherit' },
-  );
-  if (process.argv.includes('--check')) {
-    const stale = readdirSync(built).filter(
-      (file) => !readFileSync(join(built, file)).equals(readFileSync(join(output, file))),
+const checking = process.argv.includes('--check');
+const stale = [];
+for (const { crate, output } of modules) {
+  const built = mkdtempSync(join(tmpdir(), 'sudoku-wasm-'));
+  try {
+    execFileSync(
+      'wasm-bindgen',
+      [
+        join(root, `target/wasm32-unknown-unknown/wasm/${crate.replaceAll('-', '_')}.wasm`),
+        '--target',
+        'web',
+        '--out-dir',
+        built,
+      ],
+      { stdio: 'inherit' },
     );
-    if (stale.length)
-      throw new Error(`${stale.join(', ')} does not match crates/. Run: npm run build:wasm`);
-    console.log('The committed Wasm engine matches its source.');
-  } else {
-    cpSync(built, output, { recursive: true });
-    console.log(`Wrote ${output}`);
+    if (checking) {
+      stale.push(
+        ...readdirSync(built)
+          .map((file) => [join(built, file), join(output, file)])
+          .filter(
+            ([fresh, committed]) =>
+              !existsSync(join(root, committed)) ||
+              !readFileSync(fresh).equals(readFileSync(join(root, committed))),
+          )
+          .map(([, committed]) => committed),
+      );
+    } else {
+      cpSync(built, join(root, output), { recursive: true });
+      console.log(`Wrote ${output}`);
+    }
+  } finally {
+    rmSync(built, { recursive: true, force: true });
   }
-} finally {
-  rmSync(built, { recursive: true, force: true });
 }
+if (stale.length)
+  throw new Error(`${stale.join(', ')} does not match crates/. Run: npm run build:wasm`);
+if (checking) console.log('The committed Wasm modules match their source.');
