@@ -24,6 +24,10 @@ pub use dialog::dialog_key;
 
 const PADDING: f32 = 24.0;
 const GAP: f32 = 24.0;
+/// A scrolling page cuts off what leaves it, so its edge keeps room for a focus ring.
+const FOCUS_ROOM: f32 = RING_WIDTH + RING_GAP;
+const RING_WIDTH: f32 = 3.0;
+const RING_GAP: f32 = 3.0;
 const HEADER_HEIGHT: f32 = 64.0;
 const NARROW_PANEL: f32 = 324.0;
 const WIDE_PANEL: f32 = 440.0;
@@ -58,7 +62,7 @@ pub fn root(state: &State, cx: &mut Cx<State>) -> El {
     cx.keyboard_focus_only();
     // Rune's own rule is Space alone, but the web app takes both.
     cx.press_on_return();
-    cx.focus_ring(3.0, 3.0, colors.pencil);
+    cx.focus_ring(RING_WIDTH, RING_GAP, colors.pencil);
     let window = cx.window_size();
     let width = window.0 - 2.0 * PADDING;
     let height = window.1 - HEADER_HEIGHT - PADDING;

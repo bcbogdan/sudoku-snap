@@ -10,7 +10,8 @@ use crate::{
 
 /// The bundle, the window manager and the desktop file must agree on this.
 const APP_ID: &str = "app.sudokusnap.desktop";
-const SIZE: (f32, f32) = (1_000.0, 760.0);
+/// Wide enough for the board to use the full height.
+const SIZE: (f32, f32) = (1_072.0, 760.0);
 pub const MIN_SIZE: (f32, f32) = (820.0, 640.0);
 
 /// The whole app, with everything it saves in the given file.

@@ -3,6 +3,7 @@ use sudoku_core::record::PuzzleStatus;
 use sudoku_store::LibraryEntry;
 
 use super::{
+    FOCUS_ROOM,
     controls::{BadgeKind, Button, GAP, Look, alert, badge, body, choice, heading},
     icons,
     preview::preview,
@@ -129,8 +130,7 @@ fn cards(screen: &LibraryScreen, colors: &Palette) -> El {
                 .key("puzzles")
                 .role("list")
                 .label("Puzzles")
-                // Room for the focus ring, which the viewport would cut off.
-                .padding(4.0)
+                .padding(FOCUS_ROOM)
                 .w_full()
                 .gap(CARD_GAP)
                 .virtual_grid(

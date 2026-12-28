@@ -2,6 +2,7 @@ use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use sudoku_core::difficulty::Difficulty;
 
 use super::{
+    FOCUS_ROOM,
     controls::{Button, GAP, alert, body, card, choice, heading},
     icons,
 };
@@ -16,8 +17,7 @@ const COLUMN_GAP: f32 = 24.0;
 const PADDING: f32 = 16.0;
 
 pub fn create(screen: &CreateScreen, width: f32, colors: &Palette) -> El {
-    // Leaves room for focus rings beside the edge of the scrolling page.
-    let half = ((width - 8.0 - COLUMN_GAP) / 2.0).floor();
+    let half = ((width - 2.0 * FOCUS_ROOM - COLUMN_GAP) / 2.0).floor();
     col()
         .key("create")
         .w_full()
@@ -25,7 +25,7 @@ pub fn create(screen: &CreateScreen, width: f32, colors: &Palette) -> El {
         .scroll(ScrollSpec::default())
         .child(
             col()
-                .padding(4.0)
+                .padding(FOCUS_ROOM)
                 .gap(PADDING)
                 .child(heading(
                     "heading",
@@ -83,8 +83,8 @@ fn add(screen: &CreateScreen, width: f32, colors: &Palette) -> El {
         .w(width)
         .gap(12.0)
         .child(drop_zone(screen, width, colors))
-        .child(buttons)
         .children(notice(screen, Task::Add, width, colors))
+        .child(buttons)
         .child(
             text("Photos are processed and saved on your device.")
                 .font(theme::SMALL)
