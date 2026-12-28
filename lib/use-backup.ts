@@ -96,10 +96,11 @@ export function useBackup(onRestored: () => Promise<void>) {
           return;
         }
         release();
-        setState({ phase: 'restored', preview });
         void requestPersistentStorage();
         // The restore is saved whatever happens here, so this must not be reported as its failure.
+        // The list goes first, because updating it later would push the outcome out of view.
         await onRestored().catch(() => window.location.reload());
+        setState({ phase: 'restored', preview });
       }),
     cancel: () => task.current?.abort(),
     close: () => {

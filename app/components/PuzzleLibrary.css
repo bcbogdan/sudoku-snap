@@ -1,4 +1,8 @@
 .puzzle-library__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
   color: var(--color-text-secondary);
   font: var(--text-meta);
 }
@@ -7,7 +11,6 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
-  margin-inline-start: var(--space-4);
 }
 
 .puzzle-library .kit-collection-filters {

@@ -65,8 +65,10 @@ export default function PuzzleLibrary({
         </a>
       </div>
       <p className="puzzle-library__summary">
-        {counts.all} {counts.all === 1 ? 'puzzle' : 'puzzles'} · {counts.completed}{' '}
-        {counts.completed === 1 ? 'puzzle' : 'puzzles'} completed
+        <span>
+          {counts.all} {counts.all === 1 ? 'puzzle' : 'puzzles'} · {counts.completed}{' '}
+          {counts.completed === 1 ? 'puzzle' : 'puzzles'} completed
+        </span>
         {backup ? (
           <a className="puzzle-library__backup-link" href="#backup">
             {items.length ? 'Back up or restore' : 'Restore a backup'}
