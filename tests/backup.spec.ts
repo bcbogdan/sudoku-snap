@@ -377,11 +377,11 @@ test('everything works by keyboard and keeps the reading position', async ({ pag
   await openLibrary(page);
   await page.getByRole('link', { name: 'Restore a backup' }).press('Enter');
   const trigger = panel(page).getByRole('button', { name: 'Restore from a file' });
+  // Playwright needs a moment to start listening, and misses a file picker that opens before.
+  const choosing = page.waitForEvent('filechooser');
   await trigger.focus();
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('Enter'),
-  ]);
+  await page.keyboard.press('Enter');
+  const chooser = await choosing;
   await chooser.setFiles(fixturePath('everyday.sudokubackup'));
   await expect(panel(page).getByText('Restore this backup?')).toBeVisible();
   await expect(panel(page).locator('.kit-backup__outcome')).toBeFocused();
