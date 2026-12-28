@@ -29,6 +29,7 @@ import { puzzleShareURL } from '@/lib/sharing';
 import { solveCached } from '@/lib/solver-client';
 import { difficultyLabel, type Difficulty } from '@/lib/difficulty';
 import { generatePuzzle } from '@/lib/generator-client';
+import { loadPhotoReader } from '@/lib/photo-reader';
 import {
   attemptsByPuzzle,
   attemptStatistics,
@@ -367,14 +368,14 @@ export default function Sudoku() {
     if (file.size > 20 * 1024 * 1024) throw new Error('Please use an image smaller than 20 MB.');
     createController.current = controller;
     const { signal } = controller;
-    const { readSudoku } = await import('@/lib/localSudokuReader').catch((cause: unknown) => {
+    const readPhoto = await loadPhotoReader().catch((cause: unknown) => {
       throw new Error(
         'Could not load the photo reader. Check your connection and try again, or enter clues by hand.',
         { cause },
       );
     });
     signal.throwIfAborted();
-    const result = await readSudoku(
+    const result = await readPhoto(
       file,
       (progress) => {
         if (!signal.aborted && mounted.current) setMessage(progress);
