@@ -1,0 +1,66 @@
+.kit-backup {
+  min-inline-size: 0;
+  margin-block-start: var(--space-8);
+  padding: var(--space-4);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-body);
+  scroll-margin-block: var(--space-4);
+}
+
+.kit-backup h2,
+.kit-backup h3 {
+  margin: 0 0 var(--space-2);
+  font: inherit;
+  font-weight: 600;
+}
+
+.kit-backup p {
+  margin: 0;
+  max-inline-size: 60ch;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.kit-backup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-start: var(--space-4);
+}
+
+.kit-backup__outcome {
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-thin) solid var(--color-border);
+  scroll-margin-block: var(--space-4);
+}
+
+/* Focused only to move the reading position; it does nothing itself. */
+.kit-backup__outcome:focus {
+  outline: none;
+}
+
+.kit-backup__outcome ul {
+  max-inline-size: 60ch;
+  margin: var(--space-3) 0 0;
+  padding-inline-start: var(--space-4);
+}
+
+.kit-backup__outcome li + li {
+  margin-block-start: var(--space-2);
+}
+
+.kit-backup__outcome progress {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 60ch;
+  margin-block-start: var(--space-3);
+  accent-color: var(--color-text);
+}
+
+.kit-backup .kit-alert {
+  margin-block-end: var(--space-3);
+}

@@ -11,7 +11,8 @@ Modules: `board` (validated 81 cells, indices, digits, nine-bit notes), `solver`
 would, and the level that takes), `generator` (seeded puzzles of a chosen level; see
 `docs/puzzle-generator.md`), `puzzle` (draft/finalized), `attempt`
 (immutable candidate transitions and append-only snapshots), `sharing` (v1 and
-legacy codecs), `time`, `record` (explicit schema-v1 JSON DTOs).
+legacy codecs), `time`, `record` (explicit schema-v1 JSON DTOs), `backup` (one file for a
+whole collection and the rules for restoring it; see `docs/backup-format.md`).
 
 `session` owns validated history once and retains the active undo stack. Use
 `Session::prepare(Command, CommandContext)` for bounded candidate computation,

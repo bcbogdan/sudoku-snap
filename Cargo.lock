@@ -506,6 +506,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sudoku-backup-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sudoku-core",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "sudoku-core"
 version = "0.1.0"
 dependencies = [

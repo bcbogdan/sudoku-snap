@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const modules = [
   { crate: 'sudoku-wasm', output: 'lib/core-wasm' },
   { crate: 'sudoku-scan-wasm', output: 'lib/scan-wasm' },
+  { crate: 'sudoku-backup-wasm', output: 'lib/backup-wasm' },
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
