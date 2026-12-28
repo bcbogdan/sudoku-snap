@@ -31,6 +31,11 @@ All authorized history changes must update the header identity in the same
 transaction. Out-of-band history corruption without invalidation is not detected
 by bounded warm reads.
 
+Restoring a backup writes many records in one transaction through the same
+`lib/storage-records.ts` functions, giving each changed history a new `historyId`. A game open in
+another tab then reports the change instead of saving over it. See
+[the backup format](backup-format.md).
+
 ## Regression coverage
 
 - `tests/storage-incremental.test.ts`: migration/rollback, bounded appends,
@@ -40,6 +45,8 @@ by bounded warm reads.
   completion and bounded storage paths.
 - `tests/game-persistence.spec.ts`: production timer/stale-revision behavior,
   aborted move/reload, no-op writes and a failed engine download.
+- `tests/backup.test.ts` and `tests/backup.spec.ts`: round trips, conflicts, refused
+  files, full storage, cancelled restores and several tabs.
 - `tests/core-parity.test.ts`: random games through both engines.
 - `benchmarks/storage-browser-check.ts`: standalone real Chromium storage/worker
   checks, including schema-3 migration and bounded I/O.

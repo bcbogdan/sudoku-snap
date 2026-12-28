@@ -1,1 +1,3 @@
 lib/core-wasm/* linguist-generated -text
+lib/backup-wasm/* linguist-generated -text
+*.sudokubackup binary

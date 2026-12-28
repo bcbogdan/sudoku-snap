@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import CollectionFilters, { type CollectionFilter } from './CollectionFilters';
 import PuzzleCard from './PuzzleCard';
 import { Icon } from './Icon';
@@ -25,9 +25,16 @@ export interface PuzzleLibraryProps {
   items: readonly PuzzleCardModel[];
   filter?: CollectionFilter;
   onFilterChange?: (filter: CollectionFilter) => void;
+  /** Follows the puzzles, with a link to it above them. Give it the ID `backup`. */
+  backup?: ReactNode;
 }
 
-export default function PuzzleLibrary({ items, filter, onFilterChange }: PuzzleLibraryProps) {
+export default function PuzzleLibrary({
+  items,
+  filter,
+  onFilterChange,
+  backup,
+}: PuzzleLibraryProps) {
   const [localFilter, setLocalFilter] = useState<CollectionFilter>('all');
   const selectedFilter = filter ?? localFilter;
   const inProgress = (item: PuzzleCardModel) =>
@@ -57,10 +64,17 @@ export default function PuzzleLibrary({ items, filter, onFilterChange }: PuzzleL
           <Icon name="plus" /> New puzzle
         </a>
       </div>
-      <p className="puzzle-library__summary">
-        {counts.all} {counts.all === 1 ? 'puzzle' : 'puzzles'} · {counts.completed}{' '}
-        {counts.completed === 1 ? 'puzzle' : 'puzzles'} completed
-      </p>
+      <div className="puzzle-library__overview">
+        <p className="puzzle-library__summary">
+          {counts.all} {counts.all === 1 ? 'puzzle' : 'puzzles'} · {counts.completed}{' '}
+          {counts.completed === 1 ? 'puzzle' : 'puzzles'} completed
+        </p>
+        {backup ? (
+          <a className="puzzle-library__backup-link" href="#backup">
+            {items.length ? 'Back up or restore' : 'Restore a backup'}
+          </a>
+        ) : null}
+      </div>
       <CollectionFilters
         value={selectedFilter}
         counts={counts}
@@ -96,6 +110,7 @@ export default function PuzzleLibrary({ items, filter, onFilterChange }: PuzzleL
           ))}
         </div>
       )}
+      {backup}
       <p className="storage-note">
         Saved in this browser on this device. Clearing browser data removes your puzzles and
         attempts.

@@ -1,0 +1,38 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_backupcontents_free: (a: number, b: number) => void;
+export const __wbg_backupreader_free: (a: number, b: number) => void;
+export const __wbg_backupwriter_free: (a: number, b: number) => void;
+export const __wbg_get_photorange_length: (a: number) => number;
+export const __wbg_get_photorange_offset: (a: number) => number;
+export const __wbg_photorange_free: (a: number, b: number) => void;
+export const __wbg_set_photorange_length: (a: number, b: number) => void;
+export const __wbg_set_photorange_offset: (a: number, b: number) => void;
+export const backupcontents_attemptCount: (a: number) => number;
+export const backupcontents_attemptId: (a: number, b: number, c: number) => void;
+export const backupcontents_createdAt: (a: number) => number;
+export const backupcontents_damagedCount: (a: number) => number;
+export const backupcontents_openPhoto: (a: number, b: number, c: number, d: number, e: number) => void;
+export const backupcontents_photoRange: (a: number, b: number) => number;
+export const backupcontents_photoType: (a: number, b: number, c: number) => void;
+export const backupcontents_placeAttempt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const backupcontents_placePuzzle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const backupcontents_puzzleCount: (a: number) => number;
+export const backupcontents_puzzleId: (a: number, b: number, c: number) => void;
+export const backupcontents_startPlan: (a: number) => void;
+export const backupcontents_summary: (a: number, b: number) => void;
+export const backupcontents_unreadableCount: (a: number) => number;
+export const backupreader_finish: (a: number, b: number) => void;
+export const backupreader_needs: (a: number) => number;
+export const backupreader_new: (a: number) => number;
+export const backupreader_supply: (a: number, b: number, c: number, d: number) => void;
+export const backupwriter_addAttempt: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const backupwriter_addPhoto: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+export const backupwriter_addPuzzle: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const backupwriter_finish: (a: number, b: number) => void;
+export const backupwriter_new: (a: number, b: number) => void;
+export const __wbindgen_add_to_stack_pointer: (a: number) => number;
+export const __wbindgen_export_0: (a: number, b: number, c: number) => void;
+export const __wbindgen_export_1: (a: number, b: number) => number;
+export const __wbindgen_export_2: (a: number, b: number, c: number, d: number) => number;
