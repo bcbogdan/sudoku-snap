@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod attempts;
+pub mod backup;
 mod error;
 mod library;
 mod location;

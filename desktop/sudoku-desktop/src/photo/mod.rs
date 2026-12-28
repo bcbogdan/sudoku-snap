@@ -129,7 +129,7 @@ pub fn read(
         upright: image.turned(reading.quarter_turns),
         original: Photo {
             media_type: media_type.into(),
-            quarter_turns: reading.quarter_turns,
+            quarter_turns: Some(reading.quarter_turns),
             bytes: bytes.to_vec(),
         },
     })

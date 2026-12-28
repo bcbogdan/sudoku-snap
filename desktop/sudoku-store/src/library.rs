@@ -32,7 +32,7 @@ pub struct AttemptSummary {
     pub id: String,
     pub started_at: u64,
     pub completed: bool,
-    revision: u64,
+    move_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,7 +105,7 @@ impl Store {
 fn attempts_by_puzzle(connection: &Connection) -> Result<HashMap<String, Vec<AttemptSummary>>> {
     let mut grouped = HashMap::<_, Vec<_>>::new();
     let mut attempts = connection.prepare(
-        "SELECT id, puzzle_id, started_at, completed_at, revision FROM attempts
+        "SELECT id, puzzle_id, started_at, completed_at, move_count FROM attempts
          ORDER BY started_at DESC, id",
     )?;
     let mut found = attempts.query([])?;
@@ -122,7 +122,7 @@ fn attempts_by_puzzle(connection: &Connection) -> Result<HashMap<String, Vec<Att
                 id: row.get("id")?,
                 started_at: row.number("started_at").unwrap_or(0),
                 completed: row.optional_number("completed_at")?.is_some(),
-                revision: row.number("revision").unwrap_or(0),
+                move_count: row.number("move_count").unwrap_or(0),
             });
     }
     Ok(grouped)
@@ -133,7 +133,7 @@ fn preview(connection: &Connection, entry: &LibraryEntry) -> Result<Option<Previ
         return Ok(None);
     };
     // The last move must be the one the header counts, or the history is incomplete.
-    let latest = if attempt.revision == 0 {
+    let latest = if attempt.move_count == 0 {
         "SELECT board, 0 AS moves FROM attempts WHERE id = ?"
     } else {
         "SELECT board, step + 1 AS moves FROM moves WHERE attempt_id = ?
@@ -141,14 +141,14 @@ fn preview(connection: &Connection, entry: &LibraryEntry) -> Result<Option<Previ
     };
     let board = find(connection, latest, &attempt.id, "attempt", |row| {
         let board = row.board("board")?;
-        Ok((row.number("moves")? == attempt.revision).then_some(board))
+        Ok((row.number("moves")? == attempt.move_count).then_some(board))
     });
     match board {
         Ok(board) => Ok(board.flatten().map(|board| Preview {
             board,
             completed: attempt.completed,
         })),
-        Err(StoreError::Damaged(_)) => Ok(None),
+        Err(StoreError::Damaged(_) | StoreError::DamagedFile) => Ok(None),
         Err(error) => Err(error),
     }
 }

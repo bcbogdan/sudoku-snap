@@ -14,7 +14,10 @@ pub enum StoreError {
     /// Something else saved the same puzzle or attempt first. Load it again.
     Changed,
     Missing(&'static str),
+    /// One record. The rest of the file is fine.
     Damaged(&'static str),
+    /// The file itself, so nothing should be written to it.
+    DamagedFile,
     /// The game rules refused the change.
     Rules(sudoku_core::error::Error),
     Busy,
@@ -39,6 +42,9 @@ impl fmt::Display for StoreError {
             }
             Self::Missing(what) => write!(f, "This {what} is no longer saved on this computer."),
             Self::Damaged(what) => write!(f, "This {what} is damaged, so it cannot be opened."),
+            Self::DamagedFile => {
+                f.write_str("The saved puzzles file is damaged, so this cannot be opened or saved.")
+            }
             Self::Rules(error) => error.fmt(f),
             Self::Busy => {
                 f.write_str("Another copy of the app is saving your puzzles. Please try again.")
@@ -61,9 +67,7 @@ impl From<rusqlite::Error> for StoreError {
             Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Busy,
             Some(ErrorCode::DiskFull) => Self::Full,
             Some(ErrorCode::ReadOnly) => Self::ReadOnly,
-            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
-                Self::Damaged("saved puzzles file")
-            }
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => Self::DamagedFile,
             _ => Self::Sqlite(error),
         }
     }

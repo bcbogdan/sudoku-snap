@@ -1,6 +1,10 @@
 //! How core values are written in columns. Reading never trusts what it finds.
 
-use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
+use rusqlite::{
+    Connection, OptionalExtension, Row,
+    types::{FromSql, ValueRef},
+};
+use serde_json::{Map, Value};
 use sudoku_core::{
     board::{Board, CellIndex, Digit, NoteSet},
     record::{MoveKind, MoveRecord, PositionRecord},
@@ -74,6 +78,30 @@ impl Reader<'_> {
             position: self.position()?,
         })
     }
+}
+
+/// Whatever is left of rows that no app can read, as text for a backup.
+pub fn dump(connection: &Connection, sql: &str, id: &str) -> Result<Value> {
+    let mut statement = connection.prepare_cached(sql)?;
+    let columns: Vec<String> = statement.column_names().map(Into::into).collect();
+    let rows = statement.query_map([id], |row| {
+        let mut fields = Map::new();
+        for (index, column) in columns.iter().enumerate() {
+            let value = match row.get_ref(index)? {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(number) => number.into(),
+                ValueRef::Real(number) => number.into(),
+                ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+                ValueRef::Blob(bytes) => {
+                    let hex = bytes.iter().map(|byte| format!("{byte:02x}"));
+                    hex.collect::<String>().into()
+                }
+            };
+            fields.insert(column.clone(), value);
+        }
+        Ok(Value::Object(fields))
+    })?;
+    Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
 }
 
 /// Runs a query for at most one row and reads it.

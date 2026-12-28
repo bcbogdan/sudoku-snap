@@ -1,4 +1,5 @@
 use rusqlite::{Connection, params};
+use serde_json::json;
 use sudoku_core::{
     record::{AttemptRecord, MoveRecord},
     session::{Candidate, SavedTiming},
@@ -7,7 +8,7 @@ use sudoku_core::{
 
 use crate::{
     Result, Store, StoreError,
-    rows::{self, Reader, find, integer, optional_integer},
+    rows::{self, Reader, dump, find, integer, optional_integer},
 };
 
 const ATTEMPT: &str = "attempt";
@@ -38,28 +39,7 @@ impl Store {
     /// The whole attempt with its history. The caller checks it against the puzzle by
     /// restoring a `Session`.
     pub fn attempt(&self, id: &str) -> Result<AttemptRecord> {
-        let transaction = self.read()?;
-        let sql = "SELECT * FROM attempts WHERE id = ?";
-        let mut attempt = find(&transaction, sql, id, ATTEMPT, read_header)?
-            .ok_or(StoreError::Missing(ATTEMPT))?;
-        let timer = timer(&transaction, id)?;
-        attempt.active_ms = timer.active_ms;
-        attempt.last_active_end = timer.last_active_end;
-
-        let mut moves =
-            transaction.prepare_cached("SELECT * FROM moves WHERE attempt_id = ? ORDER BY step")?;
-        let mut found = moves.query([id])?;
-        while let Some(row) = found.next()? {
-            let row = Reader { row, what: ATTEMPT };
-            if row.number("step")? != attempt.moves.len() as u64 {
-                return Err(row.damaged());
-            }
-            attempt.moves.push(row.played_move()?);
-        }
-        if attempt.moves.len() as u64 != attempt.revision {
-            return Err(StoreError::Damaged(ATTEMPT));
-        }
-        Ok(attempt)
+        read_attempt(&*self.read()?, id)?.ok_or(StoreError::Missing(ATTEMPT))
     }
 
     /// Saves one command as one transaction. `prepare` gets the play time saved so far, which
@@ -86,7 +66,8 @@ impl Store {
             insert_move(&transaction, attempt_id, revision, played)?;
             transaction
                 .prepare_cached(
-                    "UPDATE attempts SET completed_at = ?, duration_ms = ?, revision = ?
+                    "UPDATE attempts SET completed_at = ?, duration_ms = ?, revision = ?,
+                        move_count = move_count + 1
                      WHERE id = ?",
                 )?
                 .execute(params![
@@ -134,6 +115,62 @@ impl Store {
         transaction.commit()?;
         Ok(after.saved())
     }
+}
+
+/// Call it inside a transaction, because it takes several queries.
+pub fn read_attempt(connection: &Connection, id: &str) -> Result<Option<AttemptRecord>> {
+    let sql = "SELECT * FROM attempts WHERE id = ?";
+    let read = |row: &Reader| Ok((read_header(row)?, row.number("move_count")?));
+    let Some((mut attempt, move_count)) = find(connection, sql, id, ATTEMPT, read)? else {
+        return Ok(None);
+    };
+    let timer = timer(connection, id)?;
+    attempt.active_ms = timer.active_ms;
+    attempt.last_active_end = timer.last_active_end;
+
+    let mut moves =
+        connection.prepare_cached("SELECT * FROM moves WHERE attempt_id = ? ORDER BY step")?;
+    let mut found = moves.query([id])?;
+    while let Some(row) = found.next()? {
+        let row = Reader { row, what: ATTEMPT };
+        if row.number("step")? != attempt.moves.len() as u64 {
+            return Err(row.damaged());
+        }
+        attempt.moves.push(row.played_move()?);
+    }
+    if attempt.moves.len() as u64 != move_count {
+        return Err(StoreError::Damaged(ATTEMPT));
+    }
+    Ok(Some(attempt))
+}
+
+/// Includes attempts of which only some rows are left.
+pub fn attempt_ids(connection: &Connection) -> Result<Vec<String>> {
+    let mut statement = connection.prepare(
+        "SELECT id FROM attempts
+         UNION SELECT attempt_id FROM timers
+         UNION SELECT attempt_id FROM moves",
+    )?;
+    let ids = statement.query_map([], |row| row.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+/// True if any row is left under this ID, so that nothing else may be saved there.
+pub fn attempt_exists(connection: &Connection, id: &str) -> Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM attempts WHERE id = ?1)
+                   OR EXISTS (SELECT 1 FROM timers WHERE attempt_id = ?1)
+                   OR EXISTS (SELECT 1 FROM moves WHERE attempt_id = ?1)";
+    Ok(connection.query_row(sql, [id], |row| row.get(0))?)
+}
+
+pub fn damaged_attempt(connection: &Connection, id: &str) -> Result<String> {
+    let rows = |sql| dump(connection, sql, id);
+    let left = json!({
+        "header": rows("SELECT * FROM attempts WHERE id = ?")?,
+        "timer": rows("SELECT * FROM timers WHERE attempt_id = ?")?,
+        "moves": rows("SELECT * FROM moves WHERE attempt_id = ? ORDER BY step")?,
+    });
+    Ok(left.to_string())
 }
 
 struct SavedState {
@@ -201,9 +238,9 @@ fn read_header(row: &Reader) -> Result<AttemptRecord> {
 pub fn insert_attempt(connection: &Connection, attempt: &AttemptRecord) -> Result<()> {
     connection.execute(
         "INSERT INTO attempts
-            (id, puzzle_id, started_at, completed_at, duration_ms, revision, board, notes,
-             mistakes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (id, puzzle_id, started_at, completed_at, duration_ms, revision, move_count, board,
+             notes, mistakes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             attempt.id,
             attempt.puzzle_id,
@@ -211,6 +248,7 @@ pub fn insert_attempt(connection: &Connection, attempt: &AttemptRecord) -> Resul
             optional_integer(attempt.completed_at)?,
             optional_integer(attempt.duration_ms)?,
             integer(attempt.revision)?,
+            integer(attempt.moves.len() as u64)?,
             attempt.initial.board.digits(),
             rows::notes(&attempt.initial.notes),
             integer(attempt.initial.mistakes)?,
@@ -222,6 +260,34 @@ pub fn insert_attempt(connection: &Connection, attempt: &AttemptRecord) -> Resul
     };
     write_timer(connection, &attempt.id, timer)?;
     for (step, played) in (0..).zip(&attempt.moves) {
+        insert_move(connection, &attempt.id, step, played)?;
+    }
+    Ok(())
+}
+
+/// Adds the moves after the first `saved_moves`, which must be the ones already saved.
+pub fn extend_attempt(
+    connection: &Connection,
+    attempt: &AttemptRecord,
+    saved_moves: usize,
+) -> Result<()> {
+    connection.execute(
+        "UPDATE attempts SET completed_at = ?, duration_ms = ?, revision = ?, move_count = ?
+         WHERE id = ?",
+        params![
+            optional_integer(attempt.completed_at)?,
+            optional_integer(attempt.duration_ms)?,
+            integer(attempt.revision)?,
+            integer(attempt.moves.len() as u64)?,
+            attempt.id,
+        ],
+    )?;
+    let timer = Timer {
+        active_ms: attempt.active_ms,
+        last_active_end: attempt.last_active_end,
+    };
+    write_timer(connection, &attempt.id, timer)?;
+    for (step, played) in (0..).zip(&attempt.moves).skip(saved_moves) {
         insert_move(connection, &attempt.id, step, played)?;
     }
     Ok(())

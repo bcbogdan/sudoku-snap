@@ -13,10 +13,10 @@ type Migration = fn(&Transaction) -> rusqlite::Result<()>;
 
 /// The migration at index N brings a file from version N to N + 1. Never edit one that has
 /// shipped; add another.
-const MIGRATIONS: &[Migration] = &[create_tables];
+const MIGRATIONS: &[Migration] = &[create_tables, accept_restored_records];
 
 /// Mirrors web storage schema 3: photos, moves and timers are apart from the headers, so a
-/// list reads no photo and a move rewrites no history. An attempt's revision is its move count.
+/// list reads no photo and a move rewrites no history.
 fn create_tables(transaction: &Transaction) -> rusqlite::Result<()> {
     transaction.execute_batch(
         "CREATE TABLE puzzles (
@@ -71,6 +71,16 @@ fn create_tables(transaction: &Transaction) -> rusqlite::Result<()> {
             name TEXT PRIMARY KEY,
             value TEXT NOT NULL
         ) STRICT;",
+    )
+}
+
+/// A backup keeps damaged attempts as they are, so their revision need not be their number of
+/// moves, and does not say how to turn a photo.
+fn accept_restored_records(transaction: &Transaction) -> rusqlite::Result<()> {
+    transaction.execute_batch(
+        "ALTER TABLE attempts ADD COLUMN move_count INTEGER NOT NULL DEFAULT 0;
+        UPDATE attempts SET move_count = revision;
+        ALTER TABLE photos ALTER COLUMN quarter_turns DROP NOT NULL;",
     )
 }
 
@@ -225,5 +235,25 @@ mod tests {
         connection.pragma_update(None, "user_version", 9).unwrap();
         let refused = migrate(&mut connection, MIGRATIONS);
         assert!(matches!(refused, Err(StoreError::Newer)));
+    }
+
+    #[test]
+    fn records_from_the_first_version_keep_their_moves_and_turns() {
+        let mut connection = version_one();
+        connection
+            .execute_batch(
+                "INSERT INTO photos VALUES ('p', 'image/png', 3, x'00');
+                 INSERT INTO attempts VALUES ('a', 'p', 1, NULL, NULL, 7, '', x'', 0);",
+            )
+            .unwrap();
+        migrate(&mut connection, MIGRATIONS).unwrap();
+        let sql = "SELECT move_count, quarter_turns FROM attempts JOIN photos";
+        let row = connection.query_row(sql, [], |row| {
+            Ok((row.get::<_, u32>(0)?, row.get::<_, Option<u8>>(1)?))
+        });
+        assert_eq!(row.unwrap(), (7, Some(3)));
+        connection
+            .execute("UPDATE photos SET quarter_turns = NULL", [])
+            .unwrap();
     }
 }

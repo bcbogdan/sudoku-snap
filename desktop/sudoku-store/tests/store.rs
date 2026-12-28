@@ -63,7 +63,7 @@ fn photos_come_back_byte_for_byte() {
     let store = Store::in_memory().unwrap();
     let photo = Photo {
         media_type: "image/jpeg".into(),
-        quarter_turns: 3,
+        quarter_turns: Some(3),
         bytes: (0..=255).cycle().take(100_000).collect(),
     };
     store
